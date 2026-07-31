@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Branding",
+  "version": "1.0",
+  "description": "Corner badge with a label and a clock. Built by this project's asset pipeline rather than by hand — the one script that exercises esbuild and Tailwind end to end.",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["build/branding.js"],
+      "css": ["build/branding.css"],
+      "run_at": "document_end"
+    }
+  ]
+}

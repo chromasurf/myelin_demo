@@ -1,0 +1,25 @@
+/_build/
+/deps/
+/doc/
+/.fetch
+erl_crash.dump
+*.ez
+*.beam
+/.elixir_ls/
+
+# Nerves
+/.nerves/
+
+# Build output of the page's assets, and what phx.digest leaves beside them
+/priv/static/assets/
+/priv/static/cache_manifest.json
+/priv/static/*.gz
+/priv/static/favicon-*.svg
+
+# Build output of the myelin script. The manifest beside it is hand-written and
+# does belong in the repository — this is the layout myelin's README prescribes.
+/priv/myelin/*/build/
+
+# esbuild/tailwind binaries
+/_build/tailwind-*
+/_build/esbuild-*

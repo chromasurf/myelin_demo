@@ -1,0 +1,16 @@
+/*
+ * The page's own stylesheet — the ordinary one. Preflight is welcome here and
+ * there is no prefix, because this CSS only ever lands on our own document.
+ *
+ * The contrast with myelin_branding.css beside it is the point: that one is
+ * injected into pages we do not control, so it gives up both.
+ */
+@import "tailwindcss";
+
+@source "../../lib/myelin_demo_web";
+@source "../js/app.js";
+
+/* The panel is 1280x800 after rotation and is touched, not clicked. */
+@theme {
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}

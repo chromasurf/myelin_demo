@@ -1,0 +1,23 @@
+/*
+ * CSS for the branding script — injected into every page the kiosk visits,
+ * including ones we do not control. That is what makes the two settings below
+ * mandatory rather than stylistic.
+ *
+ * 1. No preflight. Tailwind's reset would land on a foreign page as readily as
+ *    on our own: margins gone, headings all one size, `img { display: block }`.
+ *    So theme and utilities are imported by themselves and `preflight.css` is
+ *    simply left out.
+ *
+ * 2. A prefix. `.flex` and `.px-3` collide in both directions with whatever the
+ *    visited page defines.
+ *
+ * 3. source(none) plus an explicit @source. Without it v4 scans the whole
+ *    project and every class from the Phoenix page would be bundled in here too
+ *    — injected into every page, on every load. The glob points at the script
+ *    sources, not at the esbuild output.
+ */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(myelin);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(myelin) source(none);
+
+@source "../js/myelin/**/*.{js,ts}";

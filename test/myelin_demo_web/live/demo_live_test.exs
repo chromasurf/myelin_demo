@@ -1,0 +1,153 @@
+defmodule MyelinDemoWeb.DemoLiveTest do
+  use ExUnit.Case, async: false
+
+  import Phoenix.ConnTest
+  import Phoenix.LiveViewTest
+
+  alias MyelinDemo.{EventLog, Scripts}
+
+  @endpoint MyelinDemoWeb.Endpoint
+
+  setup do
+    original = Scripts.configured()
+    on_exit(fn -> Application.put_env(:myelin, :scripts, original) end)
+
+    EventLog.clear()
+
+    %{conn: build_conn()}
+  end
+
+  test "renders the search path and every script on it", %{conn: conn} do
+    {:ok, _view, html} = live(conn, "/")
+
+    assert html =~ "myelin demo"
+
+    # The eight bundled ones plus this project's own.
+    for id <- ~w(keyboard screensaver kiosk-guard statusbar navbar branding) do
+      assert html =~ id
+    end
+
+    assert html =~ "MYELIN_PATH"
+  end
+
+  test "reports that the extension is absent on the host", %{conn: conn} do
+    {:ok, _view, html} = live(conn, "/")
+
+    assert html =~ "available?"
+    assert html =~ "expected on MIX_TARGET=host"
+  end
+
+  describe "events pushed by scripts" do
+    test "an event a script emits lands in the log", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      # The shape liveSocket.js().push produces, envelope included.
+      render_hook(view, "myelin:statusbar:ready", %{"value" => %{"height" => 32}})
+
+      assert render(view) =~ "statusbar:ready"
+      assert render(view) =~ "height"
+    end
+
+    test "an event nobody planned for does not take the view down", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      # This is the clause myelin's README warns about: without it an unmatched
+      # handle_event/3 is a FunctionClauseError in the view process.
+      render_hook(view, "myelin:something:nobody:wrote:yet", %{})
+
+      assert render(view) =~ "something:nobody:wrote:yet"
+      assert Process.alive?(view.pid)
+    end
+
+    @tag :capture_log
+    test "but a typo in one of our own event names still crashes", %{conn: conn} do
+      # The shared prefix is what keeps the fallback from being a blanket
+      # catch-all. If this ever stops raising, the fallback has grown too wide and
+      # a misspelled phx-click would fail silently instead of loudly.
+      #
+      # The test process is linked to the view, so the crash arrives as an exit
+      # signal and has to be trapped rather than merely caught.
+      Process.flag(:trap_exit, true)
+      {:ok, view, _html} = live(conn, "/")
+
+      assert catch_exit(render_hook(view, "toggel", %{"id" => "keyboard"}))
+    end
+
+    test "the log survives the LiveView process it was displayed in", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+      render_hook(view, "myelin:branding:ready", %{"value" => %{"label" => "demo"}})
+
+      # What a Cog restart does to the page.
+      GenServer.stop(view.pid)
+
+      {:ok, _view, html} = live(build_conn(), "/")
+      assert html =~ "branding:ready"
+    end
+  end
+
+  describe "switching scripts" do
+    test "toggling changes the configuration myelin will read", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      refute Scripts.enabled?("statusbar")
+
+      view |> element("button[phx-value-id='statusbar']") |> render_click()
+
+      assert Scripts.enabled?("statusbar")
+      assert %{"scripts" => %{"statusbar" => %{"enabled" => true}}} = decoded_config()
+    end
+
+    test "navbar and statusbar cannot both claim the top edge", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      view |> element("button[phx-value-id='statusbar']") |> render_click()
+      assert Scripts.enabled?("statusbar")
+
+      view |> element("button[phx-value-id='navbar']") |> render_click()
+
+      assert Scripts.enabled?("navbar")
+      refute Scripts.enabled?("statusbar")
+    end
+
+    test "a setting change reaches MYELIN_CONFIG", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      view
+      |> element("form[phx-change='set_idle']")
+      |> render_change(%{"idle" => "45"})
+
+      assert %{"scripts" => %{"screensaver" => %{"idle" => 45}}} = decoded_config()
+    end
+
+    test "a setting configured with atom keys is not duplicated by a toggle", %{conn: conn} do
+      # config :myelin accepts both spellings and myelin normalizes them, but a
+      # toggle that added a string "enabled" beside an atom :enabled would leave
+      # two keys and let the wrong one win.
+      Application.put_env(:myelin, :scripts, %{"keyboard" => %{enabled: true, layout: "de"}})
+
+      {:ok, view, _html} = live(conn, "/")
+      view |> element("button[phx-value-id='keyboard']") |> render_click()
+
+      keyboard = Scripts.configured()["keyboard"]
+
+      assert Map.keys(keyboard) |> Enum.all?(&is_binary/1)
+      assert keyboard["enabled"] == false
+      assert keyboard["layout"] == "de"
+    end
+  end
+
+  test "pushing to a script goes out as a myelin: event", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/")
+
+    view
+    |> element("button[phx-value-event='screensaver:hide']")
+    |> render_click()
+
+    assert_push_event(view, "myelin:screensaver:hide", %{})
+  end
+
+  defp decoded_config do
+    {_key, json} = List.keyfind(MyelinDemo.Kiosk.cog_env(), "MYELIN_CONFIG", 0)
+    :json.decode(json)
+  end
+end
