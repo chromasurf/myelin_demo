@@ -148,50 +148,16 @@ defmodule MyelinDemoWeb.DemoLive do
         No script is running on this page
       </h2>
 
-      <p class="mb-2 font-mono text-[11px] leading-relaxed text-amber-100/80">
-        Expected, and not fixable here. myelin's loader is a WPE WebKit web
-        process extension: it is cross-compiled against a Nerves system's headers
-        and <code>dlopen</code>ed by Cog. On <code>MIX_TARGET=host</code> the
-        native build is skipped and there is no Cog to load it into, so the
-        onscreen keyboard, the screensaver and the branding badge appear on the
-        device and nowhere else. The switches below still write the configuration
-        Cog will be handed — you can watch <code>MYELIN_CONFIG</code> change.
+      <p class="font-mono text-[11px] leading-relaxed text-amber-100/80">
+        Expected, and not something this page can change. myelin's loader is a WPE
+        WebKit web process extension — cross-compiled against a Nerves system's
+        headers and <code>dlopen</code>ed by Cog. On
+        <code>MIX_TARGET=host</code> neither exists, so the onscreen keyboard, the
+        screensaver and the branding badge appear on the device and nowhere else.
+        The switches below still write the configuration Cog is handed.
       </p>
-
-      <div class="grid grid-cols-1 gap-2 font-mono text-[11px] sm:grid-cols-2">
-        <div>
-          <div class="mb-1 text-emerald-400">what this page does test</div>
-          <ul class="space-y-0.5 text-zinc-400">
-            <li>· the LiveView bridge, both directions</li>
-            <li>· the search path and MYELIN_CONFIG</li>
-            <li>· the asset pipeline — <code>mix assets.build</code></li>
-            <li>· the script bundle — <code>mix test</code></li>
-          </ul>
-        </div>
-        <div>
-          <div class="mb-1 text-amber-400">what needs the device</div>
-          <ul class="space-y-0.5 text-zinc-400">
-            <li>· every script, all nine of them</li>
-            <li>· injection, and myelin's own logging</li>
-            <li>· the trust boundary on :4001</li>
-            <li>· touch, rotation, the panel</li>
-          </ul>
-        </div>
-      </div>
-
-      <p class="mt-2 font-mono text-[11px] text-zinc-500">
-        The bridge does work here. Paste this into the browser console and it
-        appears in the event log — the same call <code>ctx.emit</code> makes:
-      </p>
-      <pre class="mt-1 overflow-x-auto rounded bg-zinc-950 p-2 font-mono text-[10px] text-zinc-300">{bridge_snippet()}</pre>
     </section>
     """
-  end
-
-  # Out of the template because HEEx reads `{` as interpolation, and this snippet
-  # is mostly braces.
-  defp bridge_snippet do
-    ~S|liveSocket.js().push(document.querySelector("[data-phx-main]"), "myelin:hello:host", {value: {}})|
   end
 
   attr :scripts, :list, required: true

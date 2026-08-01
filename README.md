@@ -54,27 +54,18 @@ them, so editing `branding.ts` re-bundles the script immediately. If the assets 
 missing anyway, the page says so in a banner styled with inline colours, because
 by then its own stylesheet is a 404 too.
 
-### No script runs on the host, and that cannot be fixed here
+### Scripts run on the device
 
-Worth saying plainly, because a first look suggests the whole thing is broken:
-**the onscreen keyboard, the screensaver and the branding badge do not appear on
-your laptop.** myelin's loader is a WPE WebKit web process extension — it is
-cross-compiled against a Nerves system's headers and `dlopen`ed by Cog, and on
-`MIX_TARGET=host` neither exists. `Myelin.available?/0` is false and
-`browser_args/0` correctly returns `[]` rather than pointing Cog at a directory
-that is not there. The page shows a notice saying as much.
+Worth saying plainly, because a first look at the page on a laptop suggests
+something is broken: **the onscreen keyboard, the screensaver and the branding
+badge do not appear there.** myelin's loader is a WPE WebKit web process
+extension — cross-compiled against a Nerves system's headers and `dlopen`ed by
+Cog — and on `MIX_TARGET=host` neither exists. `Myelin.available?/0` is false and
+`browser_args/0` returns `[]` rather than pointing Cog at a directory that is not
+there. The page says as much in a notice.
 
-What the host does give you:
-
-| | |
-|---|---|
-| the LiveView bridge | both directions, with a console snippet on the page to try it |
-| the search path and `MYELIN_CONFIG` | the switches write it; the status block shows the result |
-| the asset pipeline | `mix assets.build`, and the watchers while the server runs |
-| the script bundle | `mix test` pins every claim about it |
-
-What needs the device: every script, the injection itself, myelin's own logging,
-the trust boundary on `:4001`, touch, rotation, the panel.
+Testing happens on the device. What the host is for is building and the test
+suite: `mix assets.build`, `mix test`, `mix firmware`.
 
 ### On the device
 
