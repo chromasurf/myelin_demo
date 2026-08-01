@@ -20,7 +20,7 @@ defmodule MyelinDemoWeb.DemoLiveTest do
   test "renders a switch for every script on the search path", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/")
 
-    assert has_element?(view, "#panel-scripts")
+    assert has_element?(view, "#lane-scripts")
 
     # The eight bundled ones plus this project's own. Selectors rather than text,
     # because a label is a design decision and this is not a test of the design.
@@ -33,7 +33,7 @@ defmodule MyelinDemoWeb.DemoLiveTest do
   test "shows the search path Cog is handed", %{conn: conn} do
     {:ok, view, html} = live(conn, "/")
 
-    assert has_element?(view, "#panel-status")
+    assert has_element?(view, "#lane-state")
     # The bundled directory is always first on the path.
     assert html =~ Myelin.bundled_dir()
   end

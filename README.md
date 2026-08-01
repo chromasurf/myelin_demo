@@ -40,21 +40,39 @@ in the shape it does.
 ### Design
 
 Tokens and components come from [`chromasurf/design`](../../design), brand theme
-— beige, ink, the orange accent. Two deliberate differences, both because this
-runs on a panel rather than on a desk:
+— beige, ink, the orange accent — and the layout follows the GitButler shape the
+design system takes as its reference: three lanes, each one concern.
+
+| lane | what it is |
+|---|---|
+| `scripts` | the switch list, GitButler's file rows — type marker, name, description beside it |
+| `events` | a commit stack: vertical rail, a node and a card per `ctx.emit` |
+| `handed to cog` | the input fields, the settings, and `MYELIN_PATH` as it will be passed |
+
+Three deliberate differences from the kit, all because this runs on a panel
+rather than on a desk:
 
 - **Fonts are local.** The design workbench pulls Inter, Manrope and JetBrains
   Mono from the Google CDN. A kiosk has no network and the target system ships
   only Liberation, so the three are committed as variable woff2, latin subset,
   in `priv/static/fonts` — 104 KB for all of them.
 - **Hit targets are 44 px.** The kit is built dense: buttons `h-7`, inputs `h-8`,
-  checkboxes 14 px. Here the interactive sizes are raised to 44 px and the script
-  row to 56, while the type scale, palette and radii stay as they are. `hover:`
-  never carries a state on its own — a finger leaves no cursor, and a sticky
-  `:hover` after a tap reads as "still selected".
+  checkboxes 14 px. Here every interactive size is raised to 44, while the type
+  scale, radii and the 11 px caps labels stay as they are. `hover:` never carries
+  a state on its own — a finger leaves no cursor, and a sticky `:hover` after a
+  tap reads as "still selected", so state lives in the fill and the left edge.
 
-The page is laid out for 1280×800 and never scrolls; the two panels that grow —
-scripts and events — scroll inside themselves.
+- **Three colours were darkened**, and only for text on light surfaces. The
+  filetype markers put white on the retro palette at full strength (≈2.5:1), and
+  the accent as 12 px type on white is 3.67:1 — both fine on a desk, both too
+  thin under workshop lighting. Same hues, darkened until they carry; a new
+  `--color-accent-ink` handles accent *letters* while `#ff3300` stays the brand
+  for fills, borders and the headline rule.
+
+Every text element on the page is measured against WCAG AA on each change — 72
+of them, currently all passing — and every interactive element against a 44 px
+floor. The page is laid out for 1280×800 and never scrolls; the lanes that grow
+scroll inside themselves.
 
 The foreign page on `:4001` is deliberately exempt from all of this. Its whole
 purpose is that browser defaults stay browser defaults, so styling it would make

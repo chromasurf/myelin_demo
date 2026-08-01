@@ -127,72 +127,67 @@ defmodule MyelinDemoWeb.DemoLive do
   def render(assigns) do
     ~H"""
     <div class="flex h-screen flex-col overflow-hidden">
-      <.page_header>
-        <:title>
-          <.display_heading accent="demo">myelin</.display_heading>
-        </:title>
-        <:meta>
-          <.overline>reterminal dm</.overline>
-        </:meta>
-        <:actions>
-          <span :if={@restarting} class="caps text-accent">restarting cog</span>
-          <.button
-            :if={!@restarting}
-            variant={:cta_solid}
-            phx-click="restart_cog"
-            id="restart-cog"
-          >
-            <.icon name="lucide:rotate-cw" class="size-4" /> restart cog
-          </.button>
-        </:actions>
-      </.page_header>
+      <.top_bar restarting={@restarting} enabled_count={@enabled_count} scripts={@scripts} />
 
       <%!--
-        flex-col rather than a bare block: the banner is a sibling of the grid, so
-        giving the grid h-full would make it the full height *plus* the banner and
-        push the bottom panels off a screen that does not scroll.
+        Three lanes, as in the GitButler layout the design system takes as its
+        reference: what you can change, what happened, what the firmware handed
+        over. Fixed outer columns, the event stack takes the slack.
       --%>
-      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4">
-        <.alert_banner
-          :if={!Myelin.available?()}
-          id="no-extension"
-          variant={:warning}
-          title="No script is running on this page"
-          class="shrink-0"
-        >
-          myelin's loader is a WPE WebKit web process extension — cross-compiled
-          against a Nerves system's headers and <code>dlopen</code>ed by Cog. On
-          <code>MIX_TARGET=host</code>
-          neither exists, so the onscreen keyboard, the screensaver and the
-          branding badge appear on the device and nowhere else. The switches below
-          still write the configuration Cog is handed.
-        </.alert_banner>
-
-        <div class="grid min-h-0 flex-1 grid-cols-2 gap-4">
-          <div class="flex min-h-0 flex-col gap-4">
-            <.scripts_panel scripts={@scripts} enabled_count={@enabled_count} />
-            <.settings_panel idle={@idle} label={@label} />
-          </div>
-
-          <div class="flex min-h-0 flex-col gap-4">
-            <.events_panel entries={@entries} />
-            <.input_panel typed={@typed} />
-            <.status_panel />
-          </div>
-        </div>
+      <div class="grid min-h-0 flex-1 grid-cols-[340px_1fr_400px] gap-3 p-3">
+        <.scripts_lane scripts={@scripts} enabled_count={@enabled_count} restarting={@restarting} />
+        <.events_lane entries={@entries} available={Myelin.available?()} />
+        <.state_lane typed={@typed} idle={@idle} label={@label} />
       </div>
     </div>
     """
   end
 
+  ## ─── Top bar ──────────────────────────────────────────────────────────
+
+  attr :restarting, :boolean, required: true
+  attr :enabled_count, :integer, required: true
+  attr :scripts, :list, required: true
+
+  defp top_bar(assigns) do
+    ~H"""
+    <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-bg-raised px-3">
+      <.display_heading accent="demo">myelin</.display_heading>
+
+      <%!-- Pills, the way GitButler states where you are. --%>
+      <div class="ml-2 flex items-center gap-1.5">
+        <.chip icon="lucide:monitor">reterminal dm</.chip>
+        <.chip icon="lucide:layers">{@enabled_count} of {length(@scripts)} on</.chip>
+        <.chip :if={!@restarting} icon="lucide:check" variant={:quiet}>cog running</.chip>
+        <.chip :if={@restarting} icon="lucide:rotate-cw" variant={:busy}>restarting cog</.chip>
+      </div>
+
+      <div class="ml-auto flex items-center gap-2">
+        <.button variant={:cta_solid} phx-click="restart_cog" id="restart-cog">
+          <.icon name="lucide:rotate-cw" class="size-4" /> restart cog
+        </.button>
+      </div>
+    </header>
+    """
+  end
+
+  ## ─── Lane 1 · scripts ─────────────────────────────────────────────────
+
   attr :scripts, :list, required: true
   attr :enabled_count, :integer, required: true
+  attr :restarting, :boolean, required: true
 
-  defp scripts_panel(assigns) do
+  defp scripts_lane(assigns) do
     ~H"""
-    <.panel id="panel-scripts" label="scripts" body_class="overflow-y-auto" class="min-h-0 flex-1">
+    <.lane
+      id="lane-scripts"
+      name="scripts"
+      subtitle="tap to switch · cog restarts"
+      icon="lucide:list"
+      body_class="overflow-y-auto"
+    >
       <:actions>
-        <.badge>{@enabled_count} / {length(@scripts)} on</.badge>
+        <.badge>{@enabled_count}/{length(@scripts)}</.badge>
       </:actions>
 
       <.action_row
@@ -204,36 +199,113 @@ defmodule MyelinDemoWeb.DemoLive do
         phx-value-id={script.id}
       >
         <:leading>
-          <.status_dot variant={if script.enabled, do: :online, else: :neutral} />
+          <.type_badge kind={script.stability} />
         </:leading>
-        <:action>
-          <.status_pill variant={stability_variant(script.stability)}>
-            {script.stability}
-          </.status_pill>
-        </:action>
       </.action_row>
-    </.panel>
+
+      <:footer>
+        <span class="caps">search path</span>
+        <span class="ml-auto font-mono text-2xs text-fg-muted">
+          {length(Scripts.search_path())} dirs
+        </span>
+      </:footer>
+    </.lane>
     """
   end
 
-  # Last two segments — "myelin-0.2.0/priv/scripts" reads; the release prefix in
-  # front of it does not.
-  defp path_tail(dir) do
-    dir |> Path.split() |> Enum.take(-2) |> Path.join()
+  ## ─── Lane 2 · events ──────────────────────────────────────────────────
+
+  attr :entries, :list, required: true
+  attr :available, :boolean, required: true
+
+  defp events_lane(assigns) do
+    ~H"""
+    <.lane
+      id="lane-events"
+      name="events from scripts"
+      subtitle="ctx.emit → liveSocket.js().push"
+      icon="lucide:git-commit-horizontal"
+      body_class="flex flex-col min-h-0 p-3 gap-3"
+    >
+      <:actions>
+        <.button variant={:ghost} phx-click="clear_log" id="clear-log">clear</.button>
+      </:actions>
+
+      <.hint_strip :if={!@available} id="no-extension" class="shrink-0">
+        no extension on this host · scripts run on the device
+      </.hint_strip>
+
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <.empty_state :if={@entries == []} title="nothing announced yet">
+          What a script emits arrives here, newest first.
+        </.empty_state>
+
+        <.stack_rail :if={@entries != []}>
+          <.stack_card :for={entry <- @entries} variant={:pushed}>
+            <:title>
+              <span class="font-mono">{entry.name}</span>
+            </:title>
+            <:meta>
+              <span>{Calendar.strftime(entry.at, "%H:%M:%S")}</span>
+              <span :if={entry.params != %{}} class="truncate">{inspect(entry.params)}</span>
+            </:meta>
+          </.stack_card>
+        </.stack_rail>
+      </div>
+
+      <:footer>
+        <span class="caps shrink-0">push to scripts</span>
+        <.button
+          :for={event <- pushable()}
+          variant={:cta}
+          phx-click="push"
+          phx-value-event={event}
+          class="text-xs"
+        >
+          {event}
+        </.button>
+      </:footer>
+    </.lane>
+    """
   end
 
-  defp stability_variant(:stable), do: :default
-  defp stability_variant(:beta), do: :modified
-  defp stability_variant(:app), do: :open
-  defp stability_variant(_other), do: :neutral
+  ## ─── Lane 3 · state ───────────────────────────────────────────────────
 
+  attr :typed, :map, required: true
   attr :idle, :any, required: true
   attr :label, :string, required: true
 
-  defp settings_panel(assigns) do
+  defp state_lane(assigns) do
+    assigns = assign(assigns, available: Myelin.available?(), path: Scripts.search_path())
+
     ~H"""
-    <.panel id="panel-settings" label="settings · restart cog to apply" class="shrink-0">
-      <div class="grid grid-cols-2 gap-3">
+    <.lane
+      id="lane-state"
+      name="handed to cog"
+      subtitle="what the firmware actually passed"
+      icon="lucide:terminal"
+      body_class="overflow-y-auto p-3 space-y-3"
+    >
+      <%!-- What the keyboard is tested against. --%>
+      <div>
+        <div class="mb-2 flex items-center gap-2">
+          <.caps_label>input</.caps_label>
+          <span class="truncate font-mono text-2xs text-fg-muted">
+            {if @typed == %{}, do: "nothing typed", else: inspect(@typed)}
+          </span>
+        </div>
+        <form id="probe-fields" phx-change="typed" class="grid grid-cols-2 gap-2">
+          <.text_input name="text" placeholder="letters" />
+          <.text_input type="number" name="number" placeholder="123" inputmode="numeric" />
+          <.text_input type="email" name="email" placeholder="a@b.c" />
+          <.select name="choice" prompt="select" options={[{"de", "de"}, {"en", "en"}]} />
+        </form>
+      </div>
+
+      <.divider variant={:dashed} />
+
+      <%!-- Settings that reach MYELIN_CONFIG. --%>
+      <div class="grid grid-cols-2 gap-2">
         <form id="screensaver-idle" phx-change="set_idle">
           <.text_input
             type="number"
@@ -248,107 +320,9 @@ defmodule MyelinDemoWeb.DemoLive do
           <.text_input name="label" value={@label} label="branding label" />
         </form>
       </div>
-    </.panel>
-    """
-  end
 
-  attr :typed, :map, required: true
+      <.divider variant={:dashed} />
 
-  defp input_panel(assigns) do
-    ~H"""
-    <.panel id="panel-input" label="input · what the keyboard writes into" class="shrink-0">
-      <%!--
-        The id matters: a Cog restart reconnects the LiveView, and form recovery
-        is what keeps whatever was typed from vanishing at the moment you were
-        testing it.
-      --%>
-      <form id="probe-fields" phx-change="typed" class="grid grid-cols-4 gap-3">
-        <.text_input name="text" placeholder="letters" label="text" />
-        <.text_input
-          type="number"
-          name="number"
-          placeholder="123"
-          label="number · keypad"
-          inputmode="numeric"
-        />
-        <.text_input type="email" name="email" placeholder="a@b.c" label="email" />
-        <.select
-          name="choice"
-          label="select"
-          prompt="pick one"
-          options={[{"de", "de"}, {"en", "en"}]}
-        />
-      </form>
-
-      <div class="mt-3 flex items-center gap-2 border-t border-border pt-3">
-        <.caps_label>received</.caps_label>
-        <span class="truncate font-mono text-xs text-fg-muted">
-          {if @typed == %{}, do: "—", else: inspect(@typed)}
-        </span>
-      </div>
-    </.panel>
-    """
-  end
-
-  attr :entries, :list, required: true
-
-  defp events_panel(assigns) do
-    ~H"""
-    <.panel
-      id="panel-events"
-      label="events from scripts"
-      class="min-h-0 flex-1"
-      body_class="flex flex-col min-h-0 p-3"
-    >
-      <:actions>
-        <.button variant={:ghost} phx-click="clear_log" id="clear-log">clear</.button>
-      </:actions>
-
-      <div class="mb-3 flex shrink-0 flex-wrap gap-2">
-        <.button
-          :for={event <- pushable()}
-          size={:touch}
-          variant={:cta}
-          phx-click="push"
-          phx-value-event={event}
-          class="text-xs"
-        >
-          {event}
-        </.button>
-      </div>
-
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <.empty_state :if={@entries == []} title="nothing yet">
-          Switch a script on, or wait for the screensaver. What a script announces
-          with <code>ctx.emit</code> arrives here.
-        </.empty_state>
-
-        <.event_list :if={@entries != []}>
-          <.event_item
-            :for={entry <- @entries}
-            dot={:success}
-            time={Calendar.strftime(entry.at, "%H:%M:%S")}
-          >
-            <span class="font-mono text-xs text-fg">{entry.name}</span>
-            <span :if={entry.params != %{}} class="truncate font-mono text-2xs text-fg-subtle">
-              {inspect(entry.params)}
-            </span>
-          </.event_item>
-        </.event_list>
-      </div>
-    </.panel>
-    """
-  end
-
-  defp status_panel(assigns) do
-    assigns =
-      assign(assigns,
-        available: Myelin.available?(),
-        path: Scripts.search_path()
-      )
-
-    ~H"""
-    <.panel id="panel-status" label="handed to cog" class="shrink-0">
       <.kv_list>
         <:item label="extension">
           <.status_dot variant={if @available, do: :online, else: :warning} />
@@ -357,35 +331,31 @@ defmodule MyelinDemoWeb.DemoLive do
         <:item label="myelin_path">
           <%!--
             Tail only. The full path is 80 characters of release directory that
-            tells you nothing, and the part that matters — which directory wins —
-            is at the end. The whole thing is in the title attribute.
+            says nothing, and what matters — which directory wins — is the end.
+            The whole thing is in the title attribute.
           --%>
-          <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span
-              :for={{dir, index} <- Enum.with_index(@path)}
-              title={dir}
-              class="whitespace-nowrap"
-            >
-              <span class="text-fg-subtle">{index}</span> {path_tail(dir)}
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <span :for={{dir, index} <- Enum.with_index(@path)} title={dir} class="truncate">
+              <span class="text-fg-muted">{index}</span> {path_tail(dir)}
             </span>
           </div>
         </:item>
         <:item label="foreign page">
-          <%!-- inline-flex + min-h-11: a link is a tap target like any other. --%>
-          <%!--
-            Text in fg, not in accent: #ff3300 on white measures 3.67:1, under AA
-            for 12 px, and this panel is read under workshop lighting. The accent
-            stays on the icon, where contrast is not a legibility question.
-          --%>
           <a
             href="http://localhost:4001/"
             class="inline-flex min-h-11 items-center gap-1.5 text-fg underline decoration-accent decoration-2 underline-offset-2"
           >
-            <.icon name="lucide:external-link" class="size-3.5" /> localhost:4001 · not trusted
+            <.icon name="lucide:external-link" class="size-3.5" /> :4001 · not trusted
           </a>
         </:item>
       </.kv_list>
-    </.panel>
+    </.lane>
     """
+  end
+
+  # Last two segments — "myelin-0.2.0/priv/scripts" reads; the release prefix in
+  # front of it does not.
+  defp path_tail(dir) do
+    dir |> Path.split() |> Enum.take(-2) |> Path.join()
   end
 end

@@ -49,7 +49,7 @@ defmodule MyelinDemoWeb.UI do
     <button
       type={@type}
       class={[
-        "inline-flex items-center justify-center gap-2 font-medium border transition",
+        "inline-flex items-center justify-center gap-2 border transition",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg",
         "active:translate-y-px disabled:opacity-40 disabled:cursor-not-allowed",
         button_size(@size),
@@ -69,23 +69,26 @@ defmodule MyelinDemoWeb.UI do
   defp button_size(:touch), do: "h-11 px-4 text-sm rounded-control"
 
   defp button_variant(:primary),
-    do: "bg-fg text-fg-inverse border-fg active:bg-gray-700"
+    do: "bg-fg text-fg-inverse border-fg font-medium active:bg-gray-700"
 
   defp button_variant(:secondary),
-    do: "bg-bg-raised text-fg border-border active:bg-bg-sunken"
+    do: "bg-bg-raised text-fg border-border font-medium active:bg-bg-sunken"
 
   defp button_variant(:ghost),
-    do: "bg-transparent text-fg-muted border-transparent active:bg-bg-sunken"
+    do: "bg-transparent text-fg-muted border-transparent font-medium active:bg-bg-sunken"
 
   defp button_variant(:danger),
-    do: "bg-retro-red text-white border-retro-red active:brightness-95"
+    do: "bg-retro-red text-white border-retro-red font-medium active:brightness-95"
 
   defp button_variant(:cta),
     do:
-      "bg-bg-raised text-accent border-accent/60 font-medium active:bg-accent active:text-accent-fg"
+      "bg-bg-raised text-accent-ink border-accent/60 font-medium active:bg-accent active:text-accent-fg"
 
+  # font-bold, not semibold: white on the brand orange is 3.67:1, which clears
+  # AA only once the type counts as large — 14 px at weight 700. Darkening the
+  # fill would clear it too, but the fill is the brand.
   defp button_variant(:cta_solid),
-    do: "bg-accent text-accent-fg border-accent font-semibold active:brightness-95"
+    do: "bg-accent text-accent-fg border-accent font-bold active:brightness-95"
 
   @doc "Square icon-only button, 44 px so it is reachable."
   attr :icon, :string, required: true
@@ -274,13 +277,227 @@ defmodule MyelinDemoWeb.UI do
     """
   end
 
+  ## ─── Lanes ────────────────────────────────────────────────────────────
+
+  @doc """
+  A lane: header with icon, name and subtitle, a body, an optional footer.
+
+  The GitButler column. Three of them side by side is the whole layout — the
+  design system names GitButler as its layout reference, and a harness where
+  each column is one concern fits that better than a grid of equal boxes.
+  """
+  attr :name, :string, required: true
+  attr :subtitle, :string, default: nil
+  attr :icon, :string, default: nil
+  attr :id, :string, default: nil
+  attr :class, :string, default: nil
+  attr :body_class, :string, default: nil
+  slot :actions
+  slot :inner_block, required: true
+  slot :footer
+
+  def lane(assigns) do
+    ~H"""
+    <article
+      id={@id}
+      class={[
+        "flex min-h-0 flex-col overflow-hidden rounded-card border border-border bg-bg-raised",
+        @class
+      ]}
+    >
+      <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border bg-bg-subtle px-3">
+        <.icon :if={@icon} name={@icon} class="size-4 shrink-0 text-fg-subtle" />
+        <div class="min-w-0 flex-1">
+          <div class="truncate text-sm font-medium leading-tight">{@name}</div>
+          <div :if={@subtitle} class="truncate font-mono text-2xs leading-tight text-fg-muted">
+            {@subtitle}
+          </div>
+        </div>
+        <div :if={@actions != []} class="flex shrink-0 items-center gap-1.5">
+          {render_slot(@actions)}
+        </div>
+      </header>
+
+      <div class={["min-h-0 flex-1", @body_class]}>{render_slot(@inner_block)}</div>
+
+      <footer
+        :if={@footer != []}
+        class="flex shrink-0 items-center gap-2 border-t border-border bg-bg-subtle px-2.5 py-2"
+      >
+        {render_slot(@footer)}
+      </footer>
+    </article>
+    """
+  end
+
+  @doc """
+  Dashed caps strip — GitButler's "drop files to commit directly".
+
+  Here it carries the one instruction the page needs, in the place the eye
+  already goes.
+  """
+  attr :id, :string, default: nil
+  attr :class, :string, default: nil
+  slot :inner_block, required: true
+
+  def hint_strip(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class={[
+        "dot-grid rounded-card border border-dashed border-border-strong px-3 py-2.5 text-center",
+        "caps leading-relaxed",
+        @class
+      ]}
+    >
+      {render_slot(@inner_block)}
+    </div>
+    """
+  end
+
+  @doc """
+  A status pill for the title bar — icon and a word, the way GitButler states
+  where you are (`origin/main`, `3 min ago`, `You're up to date`).
+
+  Not interactive, so it is allowed to be small.
+  """
+  attr :icon, :string, default: nil
+  attr :variant, :atom, default: :default, values: [:default, :quiet, :busy]
+  attr :class, :string, default: nil
+  slot :inner_block, required: true
+
+  def chip(assigns) do
+    ~H"""
+    <span class={[
+      "inline-flex h-7 items-center gap-1.5 rounded-pill border px-2.5 text-xs",
+      chip_variant(@variant),
+      @class
+    ]}>
+      <.icon :if={@icon} name={@icon} class="size-3.5 shrink-0" />
+      {render_slot(@inner_block)}
+    </span>
+    """
+  end
+
+  defp chip_variant(:default), do: "border-border bg-bg-subtle text-fg-muted"
+  defp chip_variant(:quiet), do: "border-transparent bg-transparent text-fg-muted"
+  defp chip_variant(:busy), do: "border-accent/40 bg-accent/10 text-accent font-medium"
+
+  ## ─── Stack graph ──────────────────────────────────────────────────────
+
+  @doc "Vertical line with nodes — the commit stack graph as a left gutter."
+  attr :class, :string, default: nil
+  slot :inner_block, required: true
+
+  def stack_rail(assigns) do
+    ~H"""
+    <div class={["relative pl-5", @class]}>
+      <span class="absolute bottom-3 left-[9px] top-3 w-px bg-border" aria-hidden="true" />
+      <div class="space-y-2">{render_slot(@inner_block)}</div>
+    </div>
+    """
+  end
+
+  attr :variant, :atom,
+    default: :default,
+    values: [:default, :pushed, :diverged, :integrated, :draft]
+
+  attr :class, :string, default: nil
+
+  def stack_node(assigns) do
+    ~H"""
+    <span
+      class={[
+        "absolute -left-[15px] top-[15px] size-2.5 rounded-full ring-2 ring-bg-raised",
+        stack_node_variant(@variant),
+        @class
+      ]}
+      aria-hidden="true"
+    />
+    """
+  end
+
+  defp stack_node_variant(:default), do: "bg-gray-400"
+  defp stack_node_variant(:pushed), do: "bg-retro-green"
+  defp stack_node_variant(:diverged), do: "bg-retro-amber"
+  defp stack_node_variant(:integrated), do: "bg-retro-purple"
+  defp stack_node_variant(:draft), do: "bg-bg-raised border border-fg-subtle"
+
+  @doc """
+  A card on the stack rail — GitButler's commit card.
+
+  Used here for what a script announced: the title is the event name, the meta
+  line is the payload and the time.
+  """
+  attr :variant, :atom,
+    default: :default,
+    values: [:default, :pushed, :diverged, :integrated, :draft]
+
+  attr :class, :string, default: nil
+  slot :title, required: true
+  slot :meta
+
+  def stack_card(assigns) do
+    ~H"""
+    <article class={["relative rounded-card border border-border bg-bg-raised", @class]}>
+      <.stack_node variant={@variant} />
+      <div class="min-w-0 px-3 py-2.5">
+        <div class="truncate text-sm leading-tight">{render_slot(@title)}</div>
+        <div
+          :if={@meta != []}
+          class="mt-1 flex flex-wrap items-center gap-x-2 font-mono text-2xs text-fg-muted"
+        >
+          {render_slot(@meta)}
+        </div>
+      </div>
+    </article>
+    """
+  end
+
+  ## ─── Type badge ───────────────────────────────────────────────────────
+
+  @doc """
+  Mono glyph in a coloured box — the filetype marker from the design system,
+  used here for where a script comes from and how settled it is.
+  """
+  attr :kind, :atom, required: true
+  attr :class, :string, default: nil
+
+  def type_badge(assigns) do
+    {glyph, hue} = type_badge_meta(assigns.kind)
+    assigns = assigns |> assign(:glyph, glyph) |> assign(:hue, hue)
+
+    ~H"""
+    <span
+      class={[
+        "inline-flex size-5 shrink-0 items-center justify-center rounded-[3px]",
+        "font-mono text-[9px] font-bold leading-none text-white",
+        @class
+      ]}
+      style={"background: #{@hue};"}
+      title={to_string(@kind)}
+    >{@glyph}</span>
+    """
+  end
+
+  # The design system's own filetype markers put white on the retro palette at
+  # full strength, which measures about 2.5:1 — fine as a colour cue on a desk,
+  # too thin for two 9 px glyphs on a panel with daylight on it. Same hues,
+  # darkened until white carries: all four land between 5.6 and 6.2.
+  defp type_badge_meta(:stable), do: {"ST", "#27754f"}
+  defp type_badge_meta(:beta), do: {"BE", "#9c5319"}
+  defp type_badge_meta(:app), do: {"AP", "#1a6b9b"}
+  defp type_badge_meta(:data), do: {"DA", "#6b4ac4"}
+  defp type_badge_meta(_other), do: {"·", "#65645f"}
+
   ## ─── Rows and lists ───────────────────────────────────────────────────
 
   @doc """
-  A tappable list row: leading slot, label and description, action on the right.
+  A tappable list row shaped like GitButler's file rows: type marker, name in
+  weight, secondary text beside it rather than under it, state on the right.
 
-  56 px, because on this page it is the script switch — the element that gets
-  tapped more than anything else.
+  44 px — the touch floor. Side-by-side text keeps it to one line, so nine of
+  them fit a lane without scrolling.
   """
   attr :label, :string, required: true
   attr :description, :string, default: nil
@@ -297,30 +514,33 @@ defmodule MyelinDemoWeb.UI do
       aria-pressed={to_string(@selected)}
       class={
         [
-          "w-full flex items-center gap-3 px-3 h-14 text-left border-b border-border last:border-b-0",
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:-ring-offset-2",
-          # State lives in the fill and the left edge, not in a hover.
-          @selected && "bg-accent/6 shadow-[inset_2px_0_0_var(--color-accent)]",
-          !@selected && "active:bg-bg-sunken",
+          "flex h-11 w-full items-center gap-2.5 border-b border-border px-2.5 text-left last:border-b-0",
+          "focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+          # State lives in the fill and the left edge, never in a hover — a
+          # finger leaves no cursor behind to carry one.
+          @selected && "bg-status-default-bg shadow-[inset_2px_0_0_var(--color-retro-green)]",
+          !@selected && "active:bg-bg-subtle",
           @class
         ]
       }
       {@rest}
     >
       <div :if={@leading != []} class="shrink-0">{render_slot(@leading)}</div>
-      <div class="flex-1 min-w-0">
-        <div class={[
-          "text-sm truncate",
-          @selected && "font-medium text-fg",
-          !@selected && "text-fg-muted"
-        ]}>
-          {@label}
-        </div>
-        <div :if={@description} class="font-mono text-2xs text-fg-subtle truncate">
-          {@description}
-        </div>
-      </div>
-      <div :if={@action != []} class="shrink-0">{render_slot(@action)}</div>
+      <span class={[
+        "shrink-0 font-mono text-sm",
+        @selected && "font-medium text-fg",
+        !@selected && "text-fg-muted"
+      ]}>
+        {@label}
+      </span>
+      <%!--
+        fg-muted, not fg-subtle: the design system's subtle grey measures 3.28:1
+        at 12 px, which is under AA and thins out badly under daylight.
+      --%>
+      <span :if={@description} class="min-w-0 flex-1 truncate text-xs text-fg-muted">
+        {@description}
+      </span>
+      <div :if={@action != []} class="ml-auto shrink-0">{render_slot(@action)}</div>
     </button>
     """
   end
@@ -350,7 +570,7 @@ defmodule MyelinDemoWeb.UI do
       <span class="flex-1 min-w-0 flex items-center gap-2 truncate">
         {render_slot(@inner_block)}
       </span>
-      <span :if={@time} class="shrink-0 font-mono text-2xs text-fg-subtle tabular-nums">
+      <span :if={@time} class="shrink-0 font-mono text-2xs text-fg-muted tabular-nums">
         {@time}
       </span>
     </li>

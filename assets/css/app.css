@@ -121,6 +121,12 @@
   --color-accent: var(--color-brand-orange);
   --color-accent-fg: var(--color-neutral-white);
 
+  /* Accent as *text* on a light surface. #ff3300 is the brand and stays the
+     brand for fills, borders and the headline rule — but as 12 px type on white
+     it measures 3.67:1, under AA. This darker member of the same hue reads at
+     5.88:1 and is what letters use. */
+  --color-accent-ink: #c22600;
+
   /* Status-Token (für status_pill etc.) */
   --color-status-default-bg: color-mix(in oklab, var(--color-retro-green) 20%, transparent);
   --color-status-default-fg: var(--color-retro-green);
