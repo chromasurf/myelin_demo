@@ -1,19 +1,28 @@
 defmodule MyelinDemoWeb.DemoLive do
   @moduledoc """
-  The harness. Four blocks, each aimed at one thing myelin claims to do.
+  The harness. Four panels, each aimed at one thing myelin claims to do.
 
   Nothing here is decoration: the input fields are what a keyboard is tested
   against, the event log is the receiving end of `ctx.emit`, the buttons are the
-  sending end of `push_event`, and the status block shows what the firmware
+  sending end of `push_event`, and the status panel shows what the firmware
   actually handed to Cog rather than what the configuration says.
+
+  Laid out for the panel it runs on — 1280x800 after rotation, touched rather
+  than clicked. The page itself never scrolls; the two panels that can grow do.
   """
   use Phoenix.LiveView
+
+  import MyelinDemoWeb.UI
 
   alias MyelinDemo.{EventLog, Kiosk, Scripts}
 
   # Cog reloads the page when it restarts, so the update announcing the change
   # has to be on the wire before the restart begins.
   @restart_delay 200
+
+  # Not a module attribute: inside a function component `@name` resolves against
+  # assigns, so it would silently be nil there.
+  defp pushable, do: ~w(screensaver:show screensaver:hide branding:refresh)
 
   @impl true
   def mount(_params, _session, socket) do
@@ -108,6 +117,7 @@ defmodule MyelinDemoWeb.DemoLive do
 
     assign(socket,
       scripts: scripts,
+      enabled_count: Enum.count(scripts, & &1.enabled),
       idle: Scripts.settings("screensaver")["idle"] || 120,
       label: Scripts.settings("branding")["label"] || "myelin"
     )
@@ -116,265 +126,266 @@ defmodule MyelinDemoWeb.DemoLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="mx-auto flex min-h-full max-w-[1280px] flex-col gap-4 p-4">
-      <header class="flex items-baseline justify-between border-b border-zinc-800 pb-2">
-        <h1 class="font-mono text-lg font-semibold">myelin demo</h1>
-        <span class="font-mono text-xs text-zinc-500">
-          {length(@scripts)} scripts on the search path
-        </span>
-      </header>
+    <div class="flex h-screen flex-col overflow-hidden">
+      <.page_header>
+        <:title>
+          <.display_heading accent="demo">myelin</.display_heading>
+        </:title>
+        <:meta>
+          <.overline>reterminal dm</.overline>
+        </:meta>
+        <:actions>
+          <span :if={@restarting} class="caps text-accent">restarting cog</span>
+          <.button
+            :if={!@restarting}
+            variant={:cta_solid}
+            phx-click="restart_cog"
+            id="restart-cog"
+          >
+            <.icon name="lucide:rotate-cw" class="size-4" /> restart cog
+          </.button>
+        </:actions>
+      </.page_header>
 
-      <.no_extension_notice :if={!Myelin.available?()} />
+      <%!--
+        flex-col rather than a bare block: the banner is a sibling of the grid, so
+        giving the grid h-full would make it the full height *plus* the banner and
+        push the bottom panels off a screen that does not scroll.
+      --%>
+      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4">
+        <.alert_banner
+          :if={!Myelin.available?()}
+          id="no-extension"
+          variant={:warning}
+          title="No script is running on this page"
+          class="shrink-0"
+        >
+          myelin's loader is a WPE WebKit web process extension — cross-compiled
+          against a Nerves system's headers and <code>dlopen</code>ed by Cog. On
+          <code>MIX_TARGET=host</code>
+          neither exists, so the onscreen keyboard, the screensaver and the
+          branding badge appear on the device and nowhere else. The switches below
+          still write the configuration Cog is handed.
+        </.alert_banner>
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div class="flex flex-col gap-4">
-          <.scripts_block scripts={@scripts} restarting={@restarting} idle={@idle} label={@label} />
-          <.inputs_block typed={@typed} />
-        </div>
+        <div class="grid min-h-0 flex-1 grid-cols-2 gap-4">
+          <div class="flex min-h-0 flex-col gap-4">
+            <.scripts_panel scripts={@scripts} enabled_count={@enabled_count} />
+            <.settings_panel idle={@idle} label={@label} />
+          </div>
 
-        <div class="flex flex-col gap-4">
-          <.events_block entries={@entries} />
-          <.status_block scripts={@scripts} />
+          <div class="flex min-h-0 flex-col gap-4">
+            <.events_panel entries={@entries} />
+            <.input_panel typed={@typed} />
+            <.status_panel />
+          </div>
         </div>
       </div>
     </div>
     """
   end
 
-  defp no_extension_notice(assigns) do
-    ~H"""
-    <section class="rounded-lg border border-amber-700/60 bg-amber-950/40 p-3">
-      <h2 class="mb-1 font-mono text-sm font-semibold text-amber-300">
-        No script is running on this page
-      </h2>
+  attr :scripts, :list, required: true
+  attr :enabled_count, :integer, required: true
 
-      <p class="font-mono text-[11px] leading-relaxed text-amber-100/80">
-        Expected, and not something this page can change. myelin's loader is a WPE
-        WebKit web process extension — cross-compiled against a Nerves system's
-        headers and <code>dlopen</code>ed by Cog. On
-        <code>MIX_TARGET=host</code> neither exists, so the onscreen keyboard, the
-        screensaver and the branding badge appear on the device and nowhere else.
-        The switches below still write the configuration Cog is handed.
-      </p>
-    </section>
+  defp scripts_panel(assigns) do
+    ~H"""
+    <.panel id="panel-scripts" label="scripts" body_class="overflow-y-auto" class="min-h-0 flex-1">
+      <:actions>
+        <.badge>{@enabled_count} / {length(@scripts)} on</.badge>
+      </:actions>
+
+      <.action_row
+        :for={script <- @scripts}
+        label={script.id}
+        description={script.name}
+        selected={script.enabled}
+        phx-click="toggle"
+        phx-value-id={script.id}
+      >
+        <:leading>
+          <.status_dot variant={if script.enabled, do: :online, else: :neutral} />
+        </:leading>
+        <:action>
+          <.status_pill variant={stability_variant(script.stability)}>
+            {script.stability}
+          </.status_pill>
+        </:action>
+      </.action_row>
+    </.panel>
     """
   end
 
-  attr :scripts, :list, required: true
-  attr :restarting, :boolean, required: true
+  # Last two segments — "myelin-0.2.0/priv/scripts" reads; the release prefix in
+  # front of it does not.
+  defp path_tail(dir) do
+    dir |> Path.split() |> Enum.take(-2) |> Path.join()
+  end
+
+  defp stability_variant(:stable), do: :default
+  defp stability_variant(:beta), do: :modified
+  defp stability_variant(:app), do: :open
+  defp stability_variant(_other), do: :neutral
+
   attr :idle, :any, required: true
   attr :label, :string, required: true
 
-  defp scripts_block(assigns) do
+  defp settings_panel(assigns) do
     ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <div class="mb-2 flex items-center justify-between">
-        <h2 class="font-mono text-sm font-semibold text-zinc-300">Scripts</h2>
-        <div class="flex items-center gap-2">
-          <span :if={@restarting} class="font-mono text-xs text-amber-400">restarting cog…</span>
-          <button
-            phx-click="restart_cog"
-            class="min-h-11 rounded border border-zinc-700 px-3 font-mono text-xs hover:bg-zinc-800"
-          >
-            restart cog
-          </button>
-        </div>
-      </div>
-
-      <p class="mb-2 font-mono text-[11px] leading-snug text-zinc-500">
-        Manifests and configuration are read once, when Cog's web process starts —
-        so every change here restarts the browser.
-      </p>
-
-      <ul class="grid grid-cols-1 gap-1 sm:grid-cols-2">
-        <li :for={script <- @scripts}>
-          <button
-            phx-click="toggle"
-            phx-value-id={script.id}
-            class={[
-              "flex min-h-11 w-full items-center gap-2 rounded px-2 text-left font-mono text-xs",
-              script.enabled && "bg-emerald-500/15 text-emerald-300",
-              !script.enabled && "text-zinc-400 hover:bg-zinc-800"
-            ]}
-            title={script.description}
-          >
-            <span class={[
-              "inline-block size-3 shrink-0 rounded-sm border",
-              script.enabled && "border-emerald-400 bg-emerald-400",
-              !script.enabled && "border-zinc-600"
-            ]} />
-            <span class="truncate">{script.id}</span>
-            <span :if={script.from != :bundled} class="ml-auto shrink-0 text-[10px] text-sky-400">
-              {script.from}
-            </span>
-          </button>
-        </li>
-      </ul>
-
-      <div class="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3">
-        <form id="screensaver-idle" phx-change="set_idle" class="flex flex-col gap-1">
-          <label class="font-mono text-[11px] text-zinc-500">screensaver idle (s)</label>
-          <input
+    <.panel id="panel-settings" label="settings · restart cog to apply" class="shrink-0">
+      <div class="grid grid-cols-2 gap-3">
+        <form id="screensaver-idle" phx-change="set_idle">
+          <.text_input
             type="number"
             name="idle"
             value={@idle}
+            label="screensaver idle · s"
             min="1"
-            class="min-h-11 rounded border border-zinc-700 bg-zinc-950 px-2 font-mono text-xs"
+            inputmode="numeric"
           />
         </form>
-        <form id="branding-label" phx-change="set_label" class="flex flex-col gap-1">
-          <label class="font-mono text-[11px] text-zinc-500">branding label</label>
-          <input
-            type="text"
-            name="label"
-            value={@label}
-            class="min-h-11 rounded border border-zinc-700 bg-zinc-950 px-2 font-mono text-xs"
-          />
+        <form id="branding-label" phx-change="set_label">
+          <.text_input name="label" value={@label} label="branding label" />
         </form>
       </div>
-    </section>
+    </.panel>
     """
   end
 
   attr :typed, :map, required: true
 
-  defp inputs_block(assigns) do
+  defp input_panel(assigns) do
     ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <h2 class="mb-2 font-mono text-sm font-semibold text-zinc-300">Input</h2>
-      <p class="mb-2 font-mono text-[11px] leading-snug text-zinc-500">
-        A numeric field must bring up the keypad, the others the letters. What
-        arrives below is proof the keyboard wrote through the native value setter.
-      </p>
-
-      <!--
-        The id is not cosmetic here. A Cog restart reconnects the LiveView, and
-        form recovery is what keeps whatever was typed with the onscreen keyboard
-        from vanishing at exactly the moment you were testing it.
-      -->
-      <form id="probe-fields" phx-change="typed" class="grid grid-cols-2 gap-2">
-        <input type="text" name="text" placeholder="text" class={input_class()} />
-        <input type="number" name="number" placeholder="number" class={input_class()} />
-        <input type="email" name="email" placeholder="email" class={input_class()} />
-        <input type="password" name="password" placeholder="password" class={input_class()} />
-        <select name="choice" class={input_class()}>
-          <option value="">select…</option>
-          <option value="de">de</option>
-          <option value="en">en</option>
-        </select>
-        <textarea name="area" placeholder="textarea" rows="1" class={input_class()}></textarea>
+    <.panel id="panel-input" label="input · what the keyboard writes into" class="shrink-0">
+      <%!--
+        The id matters: a Cog restart reconnects the LiveView, and form recovery
+        is what keeps whatever was typed from vanishing at the moment you were
+        testing it.
+      --%>
+      <form id="probe-fields" phx-change="typed" class="grid grid-cols-4 gap-3">
+        <.text_input name="text" placeholder="letters" label="text" />
+        <.text_input
+          type="number"
+          name="number"
+          placeholder="123"
+          label="number · keypad"
+          inputmode="numeric"
+        />
+        <.text_input type="email" name="email" placeholder="a@b.c" label="email" />
+        <.select
+          name="choice"
+          label="select"
+          prompt="pick one"
+          options={[{"de", "de"}, {"en", "en"}]}
+        />
       </form>
 
-      <pre class="mt-2 overflow-x-auto rounded bg-zinc-950 p-2 font-mono text-[11px] text-zinc-400">{inspect(@typed, pretty: true)}</pre>
-
-      <a
-        href="http://localhost:4001/"
-        class="mt-2 inline-block font-mono text-xs text-sky-400 underline"
-      >
-        → the foreign page on :4001 (not a trusted origin)
-      </a>
-    </section>
+      <div class="mt-3 flex items-center gap-2 border-t border-border pt-3">
+        <.caps_label>received</.caps_label>
+        <span class="truncate font-mono text-xs text-fg-muted">
+          {if @typed == %{}, do: "—", else: inspect(@typed)}
+        </span>
+      </div>
+    </.panel>
     """
   end
 
   attr :entries, :list, required: true
 
-  defp events_block(assigns) do
+  defp events_panel(assigns) do
     ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <div class="mb-2 flex items-center justify-between">
-        <h2 class="font-mono text-sm font-semibold text-zinc-300">
-          Events from scripts
-        </h2>
-        <button
-          phx-click="clear_log"
-          class="min-h-11 rounded border border-zinc-700 px-3 font-mono text-xs hover:bg-zinc-800"
-        >
-          clear
-        </button>
-      </div>
+    <.panel
+      id="panel-events"
+      label="events from scripts"
+      class="min-h-0 flex-1"
+      body_class="flex flex-col min-h-0 p-3"
+    >
+      <:actions>
+        <.button variant={:ghost} phx-click="clear_log" id="clear-log">clear</.button>
+      </:actions>
 
-      <div class="mb-2 flex flex-wrap gap-1">
-        <button
-          :for={event <- ~w(screensaver:show screensaver:hide branding:refresh)}
+      <div class="mb-3 flex shrink-0 flex-wrap gap-2">
+        <.button
+          :for={event <- pushable()}
+          size={:touch}
+          variant={:cta}
           phx-click="push"
           phx-value-event={event}
-          class="min-h-11 rounded border border-sky-800 px-2 font-mono text-[11px] text-sky-300 hover:bg-sky-950"
+          class="text-xs"
         >
-          push {event}
-        </button>
+          {event}
+        </.button>
       </div>
 
-      <ol class="max-h-64 overflow-y-auto font-mono text-[11px]">
-        <li :if={@entries == []} class="py-1 text-zinc-600">
-          nothing yet — switch a script on, or wait for the screensaver
-        </li>
-        <li
-          :for={entry <- @entries}
-          class="flex gap-2 border-b border-zinc-800/60 py-1 last:border-0"
-        >
-          <span class="shrink-0 text-zinc-600">{time(entry.at)}</span>
-          <span class="shrink-0 text-emerald-400">{entry.name}</span>
-          <span :if={entry.params != %{}} class="truncate text-zinc-500">
-            {inspect(entry.params)}
-          </span>
-        </li>
-      </ol>
-    </section>
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <.empty_state :if={@entries == []} title="nothing yet">
+          Switch a script on, or wait for the screensaver. What a script announces
+          with <code>ctx.emit</code> arrives here.
+        </.empty_state>
+
+        <.event_list :if={@entries != []}>
+          <.event_item
+            :for={entry <- @entries}
+            dot={:success}
+            time={Calendar.strftime(entry.at, "%H:%M:%S")}
+          >
+            <span class="font-mono text-xs text-fg">{entry.name}</span>
+            <span :if={entry.params != %{}} class="truncate font-mono text-2xs text-fg-subtle">
+              {inspect(entry.params)}
+            </span>
+          </.event_item>
+        </.event_list>
+      </div>
+    </.panel>
     """
   end
 
-  attr :scripts, :list, required: true
-
-  defp status_block(assigns) do
+  defp status_panel(assigns) do
     assigns =
       assign(assigns,
         available: Myelin.available?(),
-        extension: Myelin.extension_path(),
-        path: Scripts.search_path(),
-        config: Myelin.config()
+        path: Scripts.search_path()
       )
 
     ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <h2 class="mb-2 font-mono text-sm font-semibold text-zinc-300">
-        What the firmware handed to Cog
-      </h2>
-
-      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[11px]">
-        <dt class="text-zinc-500">available?</dt>
-        <dd class={if @available, do: "text-emerald-400", else: "text-amber-400"}>
-          {@available}
-          <span :if={!@available} class="text-zinc-500">
-            — expected on MIX_TARGET=host, the native build is skipped there
-          </span>
-        </dd>
-
-        <dt class="text-zinc-500">extension</dt>
-        <dd class="truncate text-zinc-400">{@extension}</dd>
-
-        <dt class="text-zinc-500">MYELIN_PATH</dt>
-        <dd class="text-zinc-400">
-          <div :for={{dir, index} <- Enum.with_index(@path)} class="truncate">
-            <span class="text-zinc-600">{index}</span>
-            {dir}
+    <.panel id="panel-status" label="handed to cog" class="shrink-0">
+      <.kv_list>
+        <:item label="extension">
+          <.status_dot variant={if @available, do: :online, else: :warning} />
+          <span class="ml-2">{if @available, do: "loaded", else: "not built · host"}</span>
+        </:item>
+        <:item label="myelin_path">
+          <%!--
+            Tail only. The full path is 80 characters of release directory that
+            tells you nothing, and the part that matters — which directory wins —
+            is at the end. The whole thing is in the title attribute.
+          --%>
+          <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span
+              :for={{dir, index} <- Enum.with_index(@path)}
+              title={dir}
+              class="whitespace-nowrap"
+            >
+              <span class="text-fg-subtle">{index}</span> {path_tail(dir)}
+            </span>
           </div>
-        </dd>
-
-        <dt class="text-zinc-500">MYELIN_CONFIG</dt>
-        <dd>
-          <pre class="overflow-x-auto text-zinc-400">{inspect(@config, pretty: true)}</pre>
-        </dd>
-      </dl>
-    </section>
+        </:item>
+        <:item label="foreign page">
+          <%!-- inline-flex + min-h-11: a link is a tap target like any other. --%>
+          <%!--
+            Text in fg, not in accent: #ff3300 on white measures 3.67:1, under AA
+            for 12 px, and this panel is read under workshop lighting. The accent
+            stays on the icon, where contrast is not a legibility question.
+          --%>
+          <a
+            href="http://localhost:4001/"
+            class="inline-flex min-h-11 items-center gap-1.5 text-fg underline decoration-accent decoration-2 underline-offset-2"
+          >
+            <.icon name="lucide:external-link" class="size-3.5" /> localhost:4001 · not trusted
+          </a>
+        </:item>
+      </.kv_list>
+    </.panel>
     """
-  end
-
-  defp input_class do
-    "min-h-11 rounded border border-zinc-700 bg-zinc-950 px-2 font-mono text-xs placeholder:text-zinc-600"
-  end
-
-  defp time(%DateTime{} = at) do
-    Calendar.strftime(at, "%H:%M:%S")
   end
 end

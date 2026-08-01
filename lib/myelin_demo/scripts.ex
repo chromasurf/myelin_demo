@@ -17,6 +17,10 @@ defmodule MyelinDemo.Scripts do
   # harness prevents it here.
   @exclusive [["navbar", "statusbar"]]
 
+  # The two myelin calls stable; the other six bundled ones say "Beta" in their
+  # own header.
+  @stable ~w(keyboard screensaver)
+
   @doc """
   Every script on the search path, as `%{id:, name:, description:, dir:, from:}`.
 
@@ -165,13 +169,21 @@ defmodule MyelinDemo.Scripts do
           name: Map.get(manifest, "name", id),
           description: Map.get(manifest, "description", ""),
           dir: path,
-          from: origin(dir)
+          from: origin(dir),
+          stability: stability(id, origin(dir))
         }
       ]
     else
       _error -> []
     end
   end
+
+  # Two of the bundled scripts are stable; the other six say "Beta" in their own
+  # header. Anything from this app or from /data is ours, not myelin's, so it
+  # gets its origin as the label instead.
+  defp stability(id, :bundled) when id in @stable, do: :stable
+  defp stability(_id, :bundled), do: :beta
+  defp stability(_id, origin), do: origin
 
   # myelin encodes its configuration with :json for the same reason it is used
   # here: it arrived in OTP 27 and needs no dependency.
@@ -188,8 +200,6 @@ defmodule MyelinDemo.Scripts do
       true -> :app
     end
   end
-
-  @stable ~w(keyboard screensaver)
 
   defp sort_key(%{id: id, from: from}) do
     rank =

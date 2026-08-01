@@ -46,6 +46,10 @@ defmodule MyelinDemo.MixProject do
       {:plug, "~> 1.16"},
       # LiveViewTest parses rendered markup with it since 1.1.
       {:lazy_html, ">= 0.1.0", only: :test},
+      # Icons, as in the design system. Compile-time: only the icons actually
+      # referenced are bundled, and they end up inline in the markup — the
+      # release carries no icon library and the panel fetches nothing.
+      {:phx_icons, "~> 0.1"},
 
       # Host tooling: these run on the build machine, so no `targets:` — they are
       # needed with MIX_TARGET set too, when the release step builds the assets.

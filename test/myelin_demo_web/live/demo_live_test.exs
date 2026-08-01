@@ -17,24 +17,32 @@ defmodule MyelinDemoWeb.DemoLiveTest do
     %{conn: build_conn()}
   end
 
-  test "renders the search path and every script on it", %{conn: conn} do
-    {:ok, _view, html} = live(conn, "/")
+  test "renders a switch for every script on the search path", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/")
 
-    assert html =~ "myelin demo"
+    assert has_element?(view, "#panel-scripts")
 
-    # The eight bundled ones plus this project's own.
+    # The eight bundled ones plus this project's own. Selectors rather than text,
+    # because a label is a design decision and this is not a test of the design.
     for id <- ~w(keyboard screensaver kiosk-guard statusbar navbar branding) do
-      assert html =~ id
+      assert has_element?(view, "button[phx-value-id='#{id}']"),
+             "no switch rendered for #{id}"
     end
-
-    assert html =~ "MYELIN_PATH"
   end
 
-  test "reports that the extension is absent on the host", %{conn: conn} do
-    {:ok, _view, html} = live(conn, "/")
+  test "shows the search path Cog is handed", %{conn: conn} do
+    {:ok, view, html} = live(conn, "/")
 
-    assert html =~ "available?"
-    assert html =~ "expected on MIX_TARGET=host"
+    assert has_element?(view, "#panel-status")
+    # The bundled directory is always first on the path.
+    assert html =~ Myelin.bundled_dir()
+  end
+
+  test "says that no script runs when the extension is not built", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/")
+
+    refute Myelin.available?()
+    assert has_element?(view, "#no-extension")
   end
 
   describe "events pushed by scripts" do

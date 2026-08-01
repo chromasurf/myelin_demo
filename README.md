@@ -30,11 +30,35 @@ exists to make one claim falsifiable.
 | `assets/js/myelin/branding/` | a script built by the asset pipeline (TypeScript + esbuild + Tailwind) |
 | `priv/myelin/branding/` | its hand-written manifest, and the gitignored `build/` beside it |
 | `lib/myelin_demo/kiosk.ex` | Cog on KMS/DRM, and `restart_cog/0` |
+| `lib/myelin_demo_web/components/ui.ex` | the Chromasurf UI kit, scaled for touch |
 
 Scripts are switched from the page: a tap writes `Application.put_env(:myelin,
 :scripts, …)` and restarts Cog, because myelin reads manifests and configuration
 once when the web process starts. That limitation is the reason this page exists
 in the shape it does.
+
+### Design
+
+Tokens and components come from [`chromasurf/design`](../../design), brand theme
+— beige, ink, the orange accent. Two deliberate differences, both because this
+runs on a panel rather than on a desk:
+
+- **Fonts are local.** The design workbench pulls Inter, Manrope and JetBrains
+  Mono from the Google CDN. A kiosk has no network and the target system ships
+  only Liberation, so the three are committed as variable woff2, latin subset,
+  in `priv/static/fonts` — 104 KB for all of them.
+- **Hit targets are 44 px.** The kit is built dense: buttons `h-7`, inputs `h-8`,
+  checkboxes 14 px. Here the interactive sizes are raised to 44 px and the script
+  row to 56, while the type scale, palette and radii stay as they are. `hover:`
+  never carries a state on its own — a finger leaves no cursor, and a sticky
+  `:hover` after a tap reads as "still selected".
+
+The page is laid out for 1280×800 and never scrolls; the two panels that grow —
+scripts and events — scroll inside themselves.
+
+The foreign page on `:4001` is deliberately exempt from all of this. Its whole
+purpose is that browser defaults stay browser defaults, so styling it would make
+the preflight check meaningless.
 
 ## Running it
 

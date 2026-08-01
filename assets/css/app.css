@@ -1,16 +1,294 @@
-/*
- * The page's own stylesheet — the ordinary one. Preflight is welcome here and
- * there is no prefix, because this CSS only ever lands on our own document.
+/* myelin demo — Chromasurf tokens, brand theme
  *
- * The contrast with myelin_branding.css beside it is the point: that one is
- * injected into pages we do not control, so it gives up both.
+ * The token set is taken from chromasurf/design (chromasurf_ui/assets/css/app.css)
+ * so this firmware looks like the rest of the platform. Two deliberate
+ * differences, both because this runs on a touch panel and not on a desk:
+ *
+ *   1. The fonts are served from priv/static/fonts rather than the Google CDN.
+ *      A kiosk has no network, and the target system ships only Liberation — the
+ *      CDN link the design workbench uses would silently fall back to system-ui
+ *      here and take the whole typography with it.
+ *
+ *   2. Hit targets are scaled up in the components (see components/ui.ex). The
+ *      tokens themselves — type scale, palette, radii — are unchanged.
  */
-@import "tailwindcss";
 
-@source "../../lib/myelin_demo_web";
+@import "tailwindcss" source(none);
+@source "../css";
 @source "../js/app.js";
+@source "../../lib/myelin_demo_web";
 
-/* The panel is 1280x800 after rotation and is touched, not clicked. */
+/* ─── Fonts ──────────────────────────────────────────────────────────────
+   Variable, latin subset only: 104 KB for all three. Committed rather than
+   fetched, so the build never depends on reaching a CDN. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: block;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: block;
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: block;
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+
+/* ─── Custom variants ──────────────────────────────────────────────────── */
+@custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
+@custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
+@custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
+
+/* LiveView wrapper divs für Layout transparent machen */
+[data-phx-session], [data-phx-teleported-src] { display: contents }
+
+/* ─── Theme: Tokens als CSS Custom Properties ──────────────────────────── */
 @theme {
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Manrope", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  /* Type-Scale (Formrausch sans: 14/18/24/36/48/60). */
+  --text-2xs: 0.6875rem;  /* 11 px — Mono-Caps & Tabular-Mini */
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.75rem;     /* 12 px */
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.875rem;    /* 14 px */
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;      /* 16 px */
+  --text-base--line-height: 1.55;
+  --text-md: 1.125rem;    /* 18 px */
+  --text-md--line-height: 1.45;
+  --text-lg: 1.5rem;      /* 24 px */
+  --text-lg--line-height: 1.3;
+  --text-xl: 2.25rem;     /* 36 px */
+  --text-xl--line-height: 1.1;
+  --text-2xl: 3rem;       /* 48 px */
+  --text-2xl--line-height: 1.05;
+
+  /* Brand-Layer (warm-editorial) */
+  --color-brand-beige: #fbf8f3;
+  --color-brand-ink: #111111;
+  --color-brand-orange: #ff3300;
+
+  /* Retro-Akzente — Status-Codierung */
+  --color-retro-blue: #4aadeb;
+  --color-retro-amber: #eb884a;
+  --color-retro-green: #40b77f;
+  --color-retro-red: #e74c3c;
+  --color-retro-purple: #a78bfa;
+  --color-retro-yellow: #f7c948;
+
+  /* Neutralskala */
+  --color-neutral-white: #ffffff;
+  --color-gray-50: #f5f4f0;
+  --color-gray-100: #ecebe6;
+  --color-gray-200: #d8d7d2;
+  --color-gray-300: #b8b7b2;
+  --color-gray-400: #82817e;
+  --color-gray-500: #65645f;
+  --color-gray-600: #4c4a47;
+  --color-gray-700: #353330;
+  --color-gray-800: #1f1d1a;
+  --color-gray-900: #111111;
+
+  /* Semantische Aliasse */
+  --color-bg: var(--color-brand-beige);
+  --color-bg-subtle: var(--color-gray-50);
+  --color-bg-raised: #ffffff;
+  --color-bg-sunken: var(--color-gray-100);
+  --color-bg-inverse: var(--color-brand-ink);
+
+  --color-fg: var(--color-brand-ink);
+  --color-fg-muted: var(--color-gray-600);
+  --color-fg-subtle: var(--color-gray-400);
+  --color-fg-inverse: var(--color-brand-beige);
+
+  --color-border: var(--color-gray-200);
+  --color-border-strong: var(--color-gray-400);
+
+  --color-accent: var(--color-brand-orange);
+  --color-accent-fg: var(--color-neutral-white);
+
+  /* Status-Token (für status_pill etc.) */
+  --color-status-default-bg: color-mix(in oklab, var(--color-retro-green) 20%, transparent);
+  --color-status-default-fg: var(--color-retro-green);
+  --color-status-open-bg:    color-mix(in oklab, var(--color-retro-blue) 18%, transparent);
+  --color-status-open-fg:    var(--color-retro-blue);
+  --color-status-action-bg:  color-mix(in oklab, var(--color-retro-amber) 20%, transparent);
+  --color-status-action-fg:  var(--color-retro-amber);
+  --color-status-failed-bg:  color-mix(in oklab, var(--color-retro-red) 18%, transparent);
+  --color-status-failed-fg:  var(--color-retro-red);
+  --color-status-merged-bg:  color-mix(in oklab, var(--color-retro-purple) 22%, transparent);
+  --color-status-merged-fg:  var(--color-retro-purple);
+  --color-status-modified-bg: color-mix(in oklab, var(--color-retro-yellow) 22%, transparent);
+  --color-status-modified-fg: #8a6a00;
+  --color-status-neutral-bg: var(--color-gray-100);
+  --color-status-neutral-fg: var(--color-gray-600);
+
+  --radius-card: 0.5rem;       /* 8 px */
+  --radius-control: 0.3125rem; /* 5 px — Buttons, Inputs, Pills */
+  --radius-pill: 9999px;
+
+  /* Punkteraster — Werkbank-Atmosphäre. Kontrast bewusst niedrig. */
+  --dot-color: rgba(17, 17, 17, 0.07);
+  --dot-color-strong: rgba(17, 17, 17, 0.12);
+  --grid-size: 14px;
+}
+
+:root {
+  color-scheme: light;
+}
+
+/* ─── Body baseline ─────────────────────────────────────────────────────── */
+html, body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11", "kern";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-mono, code, kbd, pre, samp {
+  font-feature-settings: "tnum", "ss01", "ss02", "ss19", "calt";
+}
+
+/* Workspace-Atmosphäre — feines Punkteraster auf dem App-Body. */
+body {
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+}
+
+/* Caps-Label — typografisches Pattern für Sektionsmarken. */
+.caps {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-fg-muted);
+  font-feature-settings: "tnum", "ss01";
+  font-weight: 500;
+}
+
+/* Werkbank-Punkteraster — Drop-Zones, Empty-States, leere Flächen. */
+.dot-grid {
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+  background-position: 0 0;
+}
+
+.dot-grid-strong {
+  background-image: radial-gradient(circle, var(--dot-color-strong) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+}
+
+/* Gestrichelte Hairline */
+.divider-dashed {
+  border-top: 1px dashed var(--color-border-strong);
+}
+
+/* Overline mit / Slug — Formrausch-Editorial-Pattern. */
+.overline {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-fg-muted);
+  letter-spacing: 0.04em;
+  font-weight: 500;
+  text-decoration: none;
+}
+.overline::before {
+  content: "/ ";
+  color: var(--color-fg-subtle);
+}
+
+.hairline {
+  border-color: var(--color-border);
+}
+
+.headline-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  font-feature-settings: "ss01", "ss02", "kern", "liga";
+}
+
+/* Scrollbar — dezent */
+@supports (scrollbar-width: thin) {
+  * { scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+}
+
+/* ─── Checkbox / Radio ───────────────────────────────────────────────────
+   Flat, kein Browser-Default-Gradient. Größer als im Styleguide (18 statt
+   14 px): auf einem Touchpanel ist die Box selbst der optische Anker, auch
+   wenn die Trefferfläche vom Label kommt. */
+input[type="checkbox"], input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--color-bg-raised);
+  border: 1px solid var(--color-border-strong);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-content: center;
+  transition: background-color 80ms, border-color 80ms;
+}
+input[type="checkbox"] { border-radius: 3px; }
+input[type="radio"]    { border-radius: 9999px; }
+
+input[type="checkbox"]:checked, input[type="radio"]:checked {
+  background-color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background-color: var(--color-accent-fg);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 8 7 12 13 4'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 8 7 12 13 4'/%3E%3C/svg%3E");
+  -webkit-mask-size: contain;
+          mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+}
+
+input[type="radio"]:checked::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: var(--color-accent-fg);
+}
+
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* ─── Touch ──────────────────────────────────────────────────────────────
+   The panel is 1280x800 and is touched, not clicked. */
+
+/* No hover state survives a finger, and a sticky :hover after a tap reads as
+   "still selected". Everything that matters is also encoded in colour or
+   border by the components themselves. */
+@media (hover: none) {
+  * { -webkit-tap-highlight-color: transparent; }
+}
+
+/* Tapping twice quickly must not zoom the kiosk page. */
+html {
+  touch-action: manipulation;
 }
