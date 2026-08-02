@@ -39,13 +39,6 @@ npm-debug.log
 /priv/static/*.gz
 /priv/static/favicon-*.svg
 
-# The fonts themselves are committed — a kiosk has no network, so the build must
-# not depend on reaching a CDN. Only the digested copies are build output; the
-# 32 hex characters are what distinguishes them from `inter-latin.woff2`, which
-# has a hyphen too.
-/priv/static/fonts/*-????????????????????????????????.woff2
-/priv/static/fonts/*.gz
-
 # Build output of the myelin script. The manifest beside it is hand-written and
 # does belong in the repository — this is the layout myelin's README prescribes.
 /priv/myelin/*/build/

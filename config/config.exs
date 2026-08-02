@@ -54,11 +54,6 @@ config :tailwind,
 
 config :phoenix, :json_library, Jason
 
-# Same provider and version as the design system, so an icon name copied from
-# there resolves to the same glyph here.
-config :phx_icons,
-  providers: %{"lucide" => {PhxIcons.Providers.Lucide, "0.469.0"}}
-
 # Note there is no `config :logger, backends:` here. Elixir 1.20 moved backends
 # out of core, so setting it without the :logger_backends dependency is silently
 # ignored — the host keeps the default console handler, and target.exs pulls in

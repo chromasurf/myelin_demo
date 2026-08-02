@@ -18,7 +18,7 @@ defmodule MyelinDemoWeb.Endpoint do
     at: "/",
     from: :myelin_demo,
     gzip: false,
-    only: ~w(assets fonts favicon.svg)
+    only: ~w(assets favicon.svg)
 
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]

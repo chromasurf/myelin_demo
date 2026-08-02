@@ -14,7 +14,7 @@ defmodule MyelinDemoWeb.Layouts do
   use Phoenix.VerifiedRoutes,
     endpoint: MyelinDemoWeb.Endpoint,
     router: MyelinDemoWeb.Router,
-    statics: ~w(assets fonts favicon.svg)
+    statics: ~w(assets favicon.svg)
 
   def root(assigns) do
     assigns = assign(assigns, :assets_built?, assets_built?())

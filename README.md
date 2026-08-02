@@ -39,44 +39,48 @@ in the shape it does.
 
 ### Design
 
-Tokens and components come from [`chromasurf/design`](../../design), brand theme
-— beige, ink, the orange accent — and the layout follows the GitButler shape the
-design system takes as its reference: three lanes, each one concern.
+Tokens come from [`chromasurf/design`](../../design); the layout follows the
+GitButler shape that design system takes as its reference. Three lanes, each one
+concern:
 
 | lane | what it is |
 |---|---|
-| `scripts` | the switch list, GitButler's file rows — type marker, name, description beside it |
-| `events` | a commit stack: vertical rail, a node and a card per `ctx.emit` |
+| `scripts` | the switch list — a checkbox, the name over its description, a quiet note at the end |
+| `events` | a stack rail: one node per `ctx.emit`, newest first |
 | `handed to cog` | the input fields, the settings, and `MYELIN_PATH` as it will be passed |
 
-Three deliberate differences from the kit, all because this runs on a panel
-rather than on a desk:
+Four departures from the kit, all for the same reason — this is a tool on a
+panel in a workshop, not a product page:
 
-- **Fonts are local.** The design workbench pulls Inter, Manrope and JetBrains
-  Mono from the Google CDN. A kiosk has no network and the target system ships
-  only Liberation, so the three are committed as variable woff2, latin subset,
-  in `priv/static/fonts` — 104 KB for all of them.
-- **Hit targets are 44 px.** The kit is built dense: buttons `h-7`, inputs `h-8`,
-  checkboxes 14 px. Here every interactive size is raised to 44, while the type
-  scale, radii and the 11 px caps labels stay as they are. `hover:` never carries
-  a state on its own — a finger leaves no cursor, and a sticky `:hover` after a
-  tap reads as "still selected", so state lives in the fill and the left edge.
+- **No web fonts.** The workbench loads Inter, Manrope and JetBrains Mono from a
+  CDN. A kiosk has no network, and Inter in particular is the single most
+  recognisable marker of a generated interface. System stacks instead: SF on the
+  Mac, Liberation on the panel. `document.fonts` is empty and stays that way.
 
-- **Three colours were darkened**, and only for text on light surfaces. The
-  filetype markers put white on the retro palette at full strength (≈2.5:1), and
-  the accent as 12 px type on white is 3.67:1 — both fine on a desk, both too
-  thin under workshop lighting. Same hues, darkened until they carry; a new
-  `--color-accent-ink` handles accent *letters* while `#ff3300` stays the brand
-  for fills, borders and the headline rule.
+- **Mono is for machine text only** — paths, payloads, event names. Not labels,
+  titles or buttons. UI set in mono reads as terminal output rather than as
+  something you operate, which is also why GitButler keeps mono to source and
+  logs.
 
-Every text element on the page is measured against WCAG AA on each change — 72
-of them, currently all passing — and every interactive element against a 44 px
-floor. The page is laid out for 1280×800 and never scrolls; the lanes that grow
-scroll inside themselves.
+- **Colour means something or it is grey.** Status colours stay: a failed thing
+  being red is information. Buttons, list state and markers are neutral. What
+  went: a coloured badge on every row, an icon standing in for every heading, a
+  caps label over every section, a border around every card, a subtitle
+  explaining what the control above it obviously does. Those are the defaults
+  that make an interface look generated, and they were all in here.
 
-The foreign page on `:4001` is deliberately exempt from all of this. Its whole
-purpose is that browser defaults stay browser defaults, so styling it would make
-the preflight check meaningless.
+- **Hit targets are 44 px**, with no smaller size available — a `:sm` variant is
+  how the footer buttons quietly ended up at 32. `hover:` never carries state on
+  its own: a finger leaves no cursor, and a `:hover` left standing after a tap
+  reads as "still selected".
+
+Every text element is measured against WCAG AA on each change (57 currently, all
+passing) and every interactive element against the 44 px floor. The page is laid
+out for 1280×800 and never scrolls; lanes that grow scroll inside themselves.
+
+The foreign page on `:4001` is exempt from all of this. Its whole purpose is that
+browser defaults stay browser defaults — styling it would make the preflight
+check meaningless.
 
 ## Running it
 
