@@ -14,6 +14,7 @@ defmodule MyelinDemo.MixProject do
       archives: [nerves_bootstrap: "~> 1.12"],
       start_permanent: Mix.env() == :prod,
       build_embedded: true,
+      listeners: listeners(),
       deps: deps(),
       aliases: aliases(),
       releases: [{@app, release()}]
@@ -22,6 +23,23 @@ defmodule MyelinDemo.MixProject do
 
   def cli do
     [preferred_targets: [run: :host, test: :host]]
+  end
+
+  # What lets the running server pick up a compile that happened outside it —
+  # `mix compile` in another shell, or the editor's. Without it the reloader only
+  # sees its own builds and a change made elsewhere never arrives.
+  #
+  # The host dev server and nothing else. Mix starts its listeners from
+  # `deps.loadpaths`, which nerves_bootstrap runs before the dependencies of a
+  # fresh target build directory have been compiled — so naming a module that
+  # lives in a dependency stops `mix firmware` with "Phoenix.CodeReloader ... was
+  # given as a child to a supervisor but it does not exist".
+  defp listeners do
+    if Mix.env() == :dev and is_nil(System.get_env("MIX_TARGET")) do
+      [Phoenix.CodeReloader]
+    else
+      []
+    end
   end
 
   def application do
@@ -57,10 +75,12 @@ defmodule MyelinDemo.MixProject do
       {:shoehorn, "~> 0.9"},
       {:toolshed, "~> 0.5"},
 
-      # RingLogger is still a Logger *backend*, and Elixir 1.20 moved those out
-      # of core — without :logger_backends the `backends: [RingLogger]` in
-      # target.exs would be ignored and Cog's output would never reach
-      # `RingLogger.next()`. Target only: the host keeps the console handler.
+      # RingLogger is still a Logger *backend*, and Elixir 1.20 moved those out of
+      # core, so :logger_backends has to come along to host one at all. It only
+      # supplies the machinery, though — it never reads `config :logger, backends:`,
+      # so nothing is attached until someone calls `LoggerBackends.add/1`. That is
+      # `MyelinDemo.Application.add_ring_logger/1`; configuration alone leaves
+      # `RingLogger.next()` empty. Target only: the host keeps the console handler.
       {:ring_logger, "~> 0.11", targets: @all_targets},
       {:logger_backends, "~> 1.0", targets: @all_targets},
       {:muontrap, "~> 1.8", targets: @all_targets},
@@ -68,7 +88,7 @@ defmodule MyelinDemo.MixProject do
       {:nerves_pack, "~> 0.7", targets: @all_targets},
       {:reterminal_dm_cm4,
        github: "chromasurf/reterminal_dm_cm4",
-       tag: "v1.2.2",
+       tag: "v1.2.3",
        runtime: false,
        targets: :reterminal_dm_cm4}
     ]
@@ -115,6 +135,24 @@ defmodule MyelinDemo.MixProject do
   defp release do
     [
       overwrite: true,
+      # The line that decides whether this firmware can run at all, and it has to
+      # be *here* rather than in a step.
+      #
+      # `Nerves.Release.init/1` sets the same option — but it runs as a release
+      # step, and `Mix.Release.from_config!/3` has already read `:include_erts`
+      # and resolved `:erts_source` from it by the time any step is called.
+      # `:erts_source` is not among the fields a step may modify, so the later
+      # assignment is read by nobody. Without the option here the default of
+      # `true` wins, which means the *host's* ERTS: a release full of Mach-O
+      # binaries that the target's kernel refuses as ENOEXEC, whereupon busybox
+      # tries to read beam.smp as a shell script and erlinit reboots. The whole
+      # failure is one line on the console —
+      # `erlexec: line 1: syntax error: unexpected "("` — and only if the console
+      # is somewhere you can see it.
+      #
+      # `Nerves.Release.erts/0` answers with $ERTS_DIR under a MIX_TARGET build
+      # and `true` on the host, so this stays correct for both.
+      include_erts: &Nerves.Release.erts/0,
       # `mix firmware` cannot be wrapped in an alias — Nerves' own task is called
       # that — so the assets are built as the first release step instead.
       steps: [&build_assets/1, &Nerves.Release.init/1, :assemble],

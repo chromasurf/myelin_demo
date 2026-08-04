@@ -75,7 +75,17 @@ defmodule MyelinDemo.ForeignPage do
       .flex { display: block; border-left: 3px solid #c00; padding-left: 8px; }
       .p-4  { padding: 40px; background: #ffe; }
 
-      body { font-family: Georgia, serif; max-width: 46em; margin: 2em auto; padding: 0 1em; }
+      /* The background and the text colour are stated, and on a page about
+         browser defaults that deserves a reason. Cog is started with
+         --bg-color=#09090bff so the dark harness does not flash white on load,
+         and a page that sets no background inherits it — leaving default-black
+         text on near-black, which is how this page turned up unreadable on the
+         device. White here is not decoration: white *is* the default this page
+         exists to show, and stating it makes the page independent of whatever
+         the kiosk happens to paint behind it. */
+      html { background: #fff; }
+      body { font-family: Georgia, serif; max-width: 46em; margin: 2em auto; padding: 0 1em;
+             background: #fff; color: #000; }
       code { background: #eee; padding: 0 3px; }
     </style>
     </head>

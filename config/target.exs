@@ -11,10 +11,36 @@ config :nerves, :firmware, rootfs_overlay: "rootfs_overlay"
 
 config :shoehorn, init: [:nerves_runtime, :nerves_pack]
 
+# The console, and the single most load-bearing line in this file.
+#
+# The system's own erlinit.config sends the IEx prompt to `tty1` — the framebuffer
+# — which on this board means every crash report, every Logger line and every byte
+# Cog writes to stdout goes somewhere Cog itself is about to take over. A firmware
+# that fails to boot then looks exactly like a firmware with a black screen and no
+# explanation, which is how this configuration was found.
+#
+# Only `ctty` and `verbose`, deliberately: `Nerves.Erlinit.merge_opts/2` merges per
+# key into the system's config, so `-m` mounts, `-r /srv/erlang` and
+# `--boot shoehorn` survive. Setting `env:` here would *replace* the system's `-e`
+# lines and take `ERL_CRASH_DUMP` with them.
+#
+# `-s /usr/bin/nbtty` from the system stays, and with ttyS0 it is finally what its
+# own comment says it is for.
+config :nerves, :erlinit,
+  ctty: "ttyS0",
+  verbose: true
+
 # Erlang's kernel logger to Elixir's Logger, then into a ring buffer so
 # `RingLogger.next()` over SSH shows Cog's stdout — which is where myelin's
 # G_MESSAGES_DEBUG output lands.
-config :logger, backends: [RingLogger]
+#
+# Note there is no `config :logger, backends: [RingLogger]` here, and adding one
+# back would do nothing. Elixir 1.20 moved backends out of core, and
+# `:logger_backends` — the library that took them over — never reads that key: it
+# supplies the :gen_event infrastructure and starts with an empty child list.
+# Backends are attached by calling `LoggerBackends.add/1`, which
+# `MyelinDemo.Application.add_ring_logger/1` does. The line below is still read,
+# by RingLogger itself.
 config :logger, RingLogger, max_size: 1024
 
 config :nerves_runtime, :kernel, use_system_registry: false
