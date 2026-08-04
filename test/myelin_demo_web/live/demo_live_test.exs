@@ -25,7 +25,7 @@ defmodule MyelinDemoWeb.DemoLiveTest do
     # The eight bundled ones plus this project's own. Selectors rather than text,
     # because a label is a design decision and this is not a test of the design.
     for id <- ~w(keyboard screensaver kiosk-guard statusbar navbar branding) do
-      assert has_element?(view, "button[phx-value-id='#{id}']"),
+      assert has_element?(view, "input[phx-value-id='#{id}']"),
              "no switch rendered for #{id}"
     end
   end
@@ -99,7 +99,7 @@ defmodule MyelinDemoWeb.DemoLiveTest do
 
       refute Scripts.enabled?("statusbar")
 
-      view |> element("button[phx-value-id='statusbar']") |> render_click()
+      view |> element("input[phx-value-id='statusbar']") |> render_click()
 
       assert Scripts.enabled?("statusbar")
       assert %{"scripts" => %{"statusbar" => %{"enabled" => true}}} = decoded_config()
@@ -108,10 +108,10 @@ defmodule MyelinDemoWeb.DemoLiveTest do
     test "navbar and statusbar cannot both claim the top edge", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/")
 
-      view |> element("button[phx-value-id='statusbar']") |> render_click()
+      view |> element("input[phx-value-id='statusbar']") |> render_click()
       assert Scripts.enabled?("statusbar")
 
-      view |> element("button[phx-value-id='navbar']") |> render_click()
+      view |> element("input[phx-value-id='navbar']") |> render_click()
 
       assert Scripts.enabled?("navbar")
       refute Scripts.enabled?("statusbar")
@@ -120,11 +120,49 @@ defmodule MyelinDemoWeb.DemoLiveTest do
     test "a setting change reaches MYELIN_CONFIG", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/")
 
+      view |> element("button[phx-value-script='screensaver']") |> render_click()
+
       view
-      |> element("form[phx-change='set_idle']")
-      |> render_change(%{"idle" => "45"})
+      |> form("#settings-screensaver")
+      |> render_change(%{"_target" => ["idle"], "idle" => "45"})
 
       assert %{"scripts" => %{"screensaver" => %{"idle" => 45}}} = decoded_config()
+    end
+
+    test "an enum is picked by its radio", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      view |> element("button[phx-value-script='navbar']") |> render_click()
+
+      view
+      |> form("#settings-navbar")
+      |> render_change(%{"_target" => ["theme"], "theme" => "dark"})
+
+      assert %{"scripts" => %{"navbar" => %{"theme" => "dark"}}} = decoded_config()
+    end
+
+    # An unchecked box sends nothing at all, and nothing here means "not
+    # touched". Without the hidden field beside it, branding's clock — the one
+    # flag whose default is on — could be switched off on screen and stay on in
+    # the configuration.
+    test "a flag whose default is on can be switched off", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      view |> element("button[phx-value-script='branding']") |> render_click()
+
+      view
+      |> form("#settings-branding")
+      |> render_change(%{"_target" => ["clock"], "clock" => "false"})
+
+      assert %{"scripts" => %{"branding" => %{"clock" => false}}} = decoded_config()
+
+      # And back: the script's own default is dropped rather than written, so the
+      # configuration goes on carrying only what was chosen.
+      view
+      |> form("#settings-branding")
+      |> render_change(%{"_target" => ["clock"], "clock" => "true"})
+
+      refute match?(%{"scripts" => %{"branding" => %{"clock" => _}}}, decoded_config())
     end
 
     test "a setting configured with atom keys is not duplicated by a toggle", %{conn: conn} do
@@ -134,7 +172,7 @@ defmodule MyelinDemoWeb.DemoLiveTest do
       Application.put_env(:myelin, :scripts, %{"keyboard" => %{enabled: true, layout: "de"}})
 
       {:ok, view, _html} = live(conn, "/")
-      view |> element("button[phx-value-id='keyboard']") |> render_click()
+      view |> element("input[phx-value-id='keyboard']") |> render_click()
 
       keyboard = Scripts.configured()["keyboard"]
 

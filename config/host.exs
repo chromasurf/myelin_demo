@@ -20,7 +20,10 @@ else
     secret_key_base: "AAmY29IqBhrKUZ7Rn0ck0ZfoU19hI/gNGvwCJk9ovyRhtQzBHhzvpBjJmO0MRuBu",
     server: true,
     debug_errors: true,
-    code_reloader: false,
+    # On, so editing a LiveView shows up on the next request rather than after a
+    # server restart. Note this only recompiles what changed on disk — a build
+    # done from another shell leaves the running node holding the old modules.
+    code_reloader: true,
     check_origin: false,
     # Four watchers, because this project builds two separate bundles. Without
     # them a fresh clone serves a page with no stylesheet and no LiveSocket —

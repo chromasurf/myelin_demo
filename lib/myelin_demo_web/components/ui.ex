@@ -110,47 +110,100 @@ defmodule MyelinDemoWeb.UI do
   ## ─── Rows ─────────────────────────────────────────────────────────────
 
   @doc """
-  A switch row: checkbox, name over description, quiet note at the end.
+  A switch row: a checkbox that switches, and a name that opens something.
 
-  A checkbox rather than a coloured marker, because that is what it is. The
-  selected row carries no left bar and no fill — the box says it.
+  Two targets, not one. Switching a thing on and looking at what it can be told
+  are different intentions, and a row that did both from anywhere would do the
+  wrong one about half the time.
+
+  The checkbox keeps its own column so it can be hit without aiming — a real
+  checkbox, and the control itself rather than a picture of one: `@rest` goes on
+  the input. A label around it makes the whole column the target without putting
+  a second one under the name. The name between them is text and nothing else:
+  the two things this row can do both have a control of their own, and a third
+  target hiding under the label would only be found by accident.
   """
   attr :label, :string, required: true
   attr :description, :string, default: nil
   attr :note, :string, default: nil
   attr :selected, :boolean, default: false
   attr :class, :string, default: nil
-  attr :rest, :global, include: ~w(disabled)
+  attr :rest, :global, include: ~w(disabled), doc: "on the checkbox — what switches it"
+  slot :trailing
 
   def switch_row(assigns) do
     ~H"""
-    <button
-      type="button"
-      role="switch"
-      aria-checked={to_string(@selected)}
-      class={[
-        "flex min-h-14 w-full items-center gap-3 border-b border-border px-3 py-2 text-left last:border-b-0",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg",
-        "active:bg-bg-subtle",
-        @class
-      ]}
-      {@rest}
-    >
+    <div class={["flex min-h-14 items-stretch border-b border-border last:border-b-0", @class]}>
+      <label class="flex shrink-0 cursor-pointer items-center px-4 active:bg-bg-subtle">
+        <input
+          type="checkbox"
+          checked={@selected}
+          aria-label={@label}
+          class="size-4"
+          {@rest}
+        />
+      </label>
+
       <%!--
-        A real checkbox, driven by the row. pointer-events-none so the tap always
-        belongs to the button and never lands between the two.
+        The note rides the description line rather than the right edge. Sat out
+        there beside a control it read as that control's label, which is the one
+        thing it is not.
       --%>
-      <input type="checkbox" checked={@selected} tabindex="-1" class="pointer-events-none size-4" />
-
-      <span class="min-w-0 flex-1">
-        <span class={["block truncate text-sm", @selected && "font-medium"]}>{@label}</span>
-        <span :if={@description} class="block truncate text-xs text-fg-muted">
-          {@description}
+      <div class="flex min-w-0 flex-1 items-center py-2">
+        <span class="min-w-0 flex-1">
+          <span class={["block truncate text-sm", @selected && "font-medium"]}>{@label}</span>
+          <span :if={@description || @note} class="block truncate text-xs text-fg-muted">
+            {@description}<span :if={@description && @note}> · </span>{@note}
+          </span>
         </span>
-      </span>
+      </div>
 
-      <span :if={@note} class="shrink-0 text-xs text-fg-muted">{@note}</span>
-    </button>
+      {render_slot(@trailing)}
+    </div>
+    """
+  end
+
+  @doc """
+  A row of shortcuts for the field above it.
+
+  Buttons, and buttons on purpose: these fill in a value rather than *being* the
+  value. A choice belongs in `radio_group/1` or `checkbox_field/1`, where the
+  browser owns the state — two buttons with one of them filled is a picture of a
+  choice, not a control. What is left here is the other thing: a field takes any
+  value, and these are the two or three worth one tap.
+
+  The one matching what the field holds is filled the way a primary button is —
+  the same vocabulary, so "filled" goes on meaning "this is the one".
+  """
+  attr :value, :any, default: nil
+  attr :options, :list, required: true, doc: "list of {label, value}, as select/1 takes"
+  attr :label, :string, default: nil
+  attr :class, :string, default: nil
+  attr :rest, :global, doc: "goes on every chip — the click and the values they share"
+
+  def chip_group(assigns) do
+    ~H"""
+    <div class={["flex flex-col gap-1.5", @class]}>
+      <span :if={@label} class="text-xs text-fg-muted">{@label}</span>
+      <div class="flex flex-wrap gap-1.5" role="group" aria-label={@label}>
+        <%!-- type=button matters: these sit inside a phx-change form. --%>
+        <button
+          :for={{label, value} <- @options}
+          type="button"
+          aria-pressed={to_string(value == @value)}
+          phx-value-value={to_string(value)}
+          class={[
+            "inline-flex h-11 min-w-11 items-center justify-center rounded-control border px-3 text-sm",
+            "transition active:translate-y-px",
+            "focus:outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-1",
+            button_variant(if value == @value, do: :primary, else: :secondary)
+          ]}
+          {@rest}
+        >
+          {label}
+        </button>
+      </div>
+    </div>
     """
   end
 
@@ -190,6 +243,102 @@ defmodule MyelinDemoWeb.UI do
   end
 
   ## ─── Inputs ───────────────────────────────────────────────────────────
+
+  @doc """
+  One of several, as radios.
+
+  Real inputs rather than a row of buttons with one of them filled. A filled
+  button is a rendering of a choice that only the server knows about: nothing in
+  it answers "which one is on" to anything but an eye, and a tap that lands in
+  the gap between two of them does nothing at all. Radios carry the state
+  themselves, and the browser handles the grouping, the arrow keys and the
+  exactly-one rule without being asked.
+
+  Stacked, not wrapped: side by side, three 16 px discs a few pixels apart are
+  the one thing a finger cannot aim at. Each row is a label around its own input,
+  so the whole 44 px line is the target.
+
+  Boxed and hairlined, the way `switch_row/1` lists the scripts — that is this
+  page's word for "a set of rows you operate", and reusing it is what makes four
+  answers read as one control rather than as four unrelated lines adrift in
+  white. The chosen row carries a wash, from `:has()` rather than from the
+  server, so it lands under the finger instead of after the round trip.
+  """
+  attr :name, :string, required: true
+  attr :value, :any, default: nil, doc: "the one that is current"
+  attr :options, :list, required: true, doc: "list of {label, value}, as select/1 takes"
+  attr :label, :string, default: nil
+  attr :class, :string, default: nil
+  attr :rest, :global, include: ~w(disabled form), doc: "goes on every radio"
+
+  def radio_group(assigns) do
+    ~H"""
+    <div class={["flex flex-col gap-1.5", @class]}>
+      <span :if={@label} class="text-xs text-fg-muted">{@label}</span>
+      <div
+        class="flex flex-col overflow-hidden rounded-control border border-border bg-bg-raised"
+        role="radiogroup"
+        aria-label={@label}
+      >
+        <label
+          :for={{label, value} <- @options}
+          class={[
+            "flex min-h-11 cursor-pointer items-center gap-2.5 px-3 text-sm",
+            "border-b border-border last:border-b-0",
+            "transition-colors has-[:checked]:bg-bg-subtle active:bg-bg-sunken"
+          ]}
+        >
+          <input
+            type="radio"
+            name={@name}
+            value={to_string(value)}
+            checked={value == @value}
+            class="size-4"
+            {@rest}
+          />
+          <span class="min-w-0 truncate">{label}</span>
+        </label>
+      </div>
+    </div>
+    """
+  end
+
+  @doc """
+  A yes or no, as a checkbox.
+
+  The hidden field beside it is what makes "no" a value rather than a silence: an
+  unchecked box sends nothing at all, and nothing on the wire reads here as "this
+  key was never touched" — so a flag whose default is on could be switched off on
+  screen and go on being on in the configuration.
+
+  The same bordered box as a field, at the same 44 px, because that is the rule
+  this form runs on: every control is a surface you can see the edge of. A
+  checkbox left floating in the white beside two framed fields reads as a stray
+  mark rather than as the third setting.
+
+  Its own name is the label, so nothing goes above it.
+  """
+  attr :name, :string, required: true
+  attr :label, :string, required: true
+  attr :checked, :boolean, default: false
+  attr :class, :string, default: nil
+  attr :rest, :global, include: ~w(disabled form)
+
+  def checkbox_field(assigns) do
+    ~H"""
+    <div class={["flex flex-col", @class]}>
+      <input type="hidden" name={@name} value="false" />
+      <label class={[
+        "flex min-h-11 cursor-pointer items-center gap-2.5 px-3 text-sm",
+        "rounded-control border border-border bg-bg-raised",
+        "transition-colors has-[:checked]:bg-bg-subtle active:bg-bg-sunken"
+      ]}>
+        <input type="checkbox" name={@name} value="true" checked={@checked} class="size-4" {@rest} />
+        <span class="min-w-0 truncate">{@label}</span>
+      </label>
+    </div>
+    """
+  end
 
   attr :type, :string, default: "text"
   attr :name, :string, default: nil

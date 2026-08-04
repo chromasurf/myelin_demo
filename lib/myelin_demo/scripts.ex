@@ -94,9 +94,19 @@ defmodule MyelinDemo.Scripts do
     scripts
   end
 
+  @doc """
+  The whole map with both key levels as strings — what myelin will read.
+
+  `configured/0` may hold either spelling at either level, and comparing two of
+  those to see what has changed since the last restart needs one shape.
+  """
+  def snapshot do
+    Map.new(configured(), fn {id, settings} -> {to_string(id), normalize_keys(settings)} end)
+  end
+
   @doc "Settings of one script, for showing what a script will be handed."
   def settings(id) do
-    configured() |> Map.get(id, %{}) |> normalize_keys()
+    Map.get(snapshot(), to_string(id), %{})
   end
 
   @doc "Change a single setting of a script. Restarting Cog is the caller's call."
@@ -107,6 +117,28 @@ defmodule MyelinDemo.Scripts do
       |> Map.update!(id, fn settings ->
         settings |> normalize_keys() |> Map.put(to_string(key), value)
       end)
+
+    Application.put_env(:myelin, :scripts, scripts)
+
+    scripts
+  end
+
+  @doc """
+  Drop one setting, so the script's own default applies again.
+
+  Not the same as writing that default: what this page shows is the
+  configuration myelin will read, and it should carry what was chosen and
+  nothing else.
+  """
+  def delete_setting(id, key) do
+    scripts =
+      case Map.fetch(configured(), id) do
+        {:ok, settings} ->
+          Map.put(configured(), id, settings |> normalize_keys() |> Map.delete(to_string(key)))
+
+        :error ->
+          configured()
+      end
 
     Application.put_env(:myelin, :scripts, scripts)
 

@@ -20,6 +20,13 @@ defmodule MyelinDemoWeb.Endpoint do
     gzip: false,
     only: ~w(assets favicon.svg)
 
+  # The half that makes `code_reloader: true` mean anything: the setting only
+  # tells this plug to run, and without it a changed LiveView needs a server
+  # restart. Firmware builds never see it — code_reloader is host-only.
+  if code_reloading? do
+    plug Phoenix.CodeReloader
+  end
+
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
