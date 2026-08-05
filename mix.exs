@@ -88,7 +88,7 @@ defmodule MyelinDemo.MixProject do
       {:nerves_pack, "~> 0.7", targets: @all_targets},
       {:reterminal_dm_cm4,
        github: "chromasurf/reterminal_dm_cm4",
-       tag: "v1.2.3",
+       tag: "v1.2.5",
        runtime: false,
        targets: :reterminal_dm_cm4}
     ]
