@@ -42,6 +42,19 @@ defmodule MyelinDemo.ScriptOptions do
         note: "this page's own meta tag wins here"
       },
       %{key: "mode", label: "mode", kind: :enum, default: "both", values: ~w(both logo clock)},
+      # The script takes any image URL in `image`; the two named answers are the
+      # ones this firmware can vouch for. "myelin" resolves against this app's
+      # own static images, so it works on localhost:4000 and falls back to the
+      # Nerves logo anywhere else.
+      %{
+        key: "image",
+        label: "logo",
+        kind: :enum_or_text,
+        default: "",
+        values: [{"nerves", ""}, {"myelin", "/images/bounce.png"}],
+        custom: "custom",
+        note: "custom takes any URL this page can reach"
+      },
       %{key: "speed", label: "speed", kind: :number, default: 70, unit: "px/s", quick: [40, 140]},
       # A field, not a radio group: the script takes any CSS colour. The two
       # words stay beside it as shortcuts.
@@ -49,7 +62,7 @@ defmodule MyelinDemo.ScriptOptions do
       %{key: "bg", label: "background", kind: :text, default: "#000"}
     ],
     "navbar" => [
-      %{key: "height", label: "height", kind: :number, default: 48, unit: "px", quick: [40, 64]},
+      %{key: "height", label: "height", kind: :number, default: 56, unit: "px", quick: [48, 72]},
       %{
         key: "items",
         label: "items",
@@ -101,8 +114,27 @@ defmodule MyelinDemo.ScriptOptions do
     ],
     "offline-banner" => [
       %{key: "text", label: "text", kind: :text, default: "No connection"},
-      %{key: "probe", label: "probe", kind: :text, default: "", note: "a URL to HEAD"},
+      # A probe is the only real answer on this device: the page lives on
+      # localhost, so navigator.onLine has nothing to say about the network.
+      %{
+        key: "probe",
+        label: "probe",
+        kind: :text,
+        default: "",
+        quick: ["https://nerves-project.org"],
+        note: "a URL to HEAD"
+      },
       %{key: "every", label: "every", kind: :number, default: 15, unit: "s", quick: [5, 60]}
+    ],
+    "touch-feel" => [
+      %{key: "rubber", label: "rubber band", kind: :flag, default: true},
+      %{key: "inner", label: "rubber in containers", kind: :flag, default: true},
+      %{key: "refresh", label: "pull to refresh", kind: :flag, default: true},
+      %{key: "back", label: "swipe back", kind: :flag, default: true},
+      %{key: "forward", label: "swipe forward", kind: :flag, default: true},
+      %{key: "peek", label: "page follows the swipe", kind: :flag, default: true},
+      %{key: "top", label: "tap top to scroll up", kind: :flag, default: true},
+      %{key: "indicator", label: "scroll indicator", kind: :flag, default: true}
     ],
     "kiosk-guard" => [
       %{
@@ -225,6 +257,16 @@ defmodule MyelinDemo.ScriptOptions do
   @doc "What the control compares against: the configured value, or the default."
   def current(option, nil), do: option.default
   def current(_option, set), do: set
+
+  @doc """
+  Whether the current value is one nobody picked from the list.
+
+  The custom row of an `:enum_or_text` control is checked exactly then — its
+  state is derived from the value, never stored beside it.
+  """
+  def custom?(option, current) do
+    current not in Enum.map(choices(option), &elem(&1, 1))
+  end
 
   @doc """
   Read what the browser sent as the value the script expects.

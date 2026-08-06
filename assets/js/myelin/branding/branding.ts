@@ -18,7 +18,7 @@
 // Events
 //
 //   emits  branding:ready  {label, corner}  once the badge is in the document
-//   listens  branding:refresh              redraws the clock immediately
+//   listens  branding:refresh              redraws the clock and pulses the badge
 
 import { createBadge } from "./badge"
 import { formatTime } from "./clock"
@@ -40,7 +40,16 @@ if (withClock) {
   window.setInterval(tick, 10_000)
 }
 
-ctx.on("branding:refresh", tick)
+// The clock alone is no proof of life — at anything but a minute's edge the
+// redrawn text is the same text. The pulse is what makes the event visible.
+// Remove-and-re-add with a forced reflow, so a refresh during the animation
+// restarts the beat instead of being swallowed.
+ctx.on("branding:refresh", () => {
+  tick()
+  badge.root.classList.remove("myelin-branding-refreshed")
+  void badge.root.offsetWidth
+  badge.root.classList.add("myelin-branding-refreshed")
+})
 
 // Announces to the other scripts and pushes into the LiveView, in one call. On
 // the foreign page there is no LiveView, so the push half is a no-op — which is
