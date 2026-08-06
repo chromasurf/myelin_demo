@@ -11,24 +11,31 @@ config :nerves, :firmware, rootfs_overlay: "rootfs_overlay"
 
 config :shoehorn, init: [:nerves_runtime, :nerves_pack]
 
-# The console, and the single most load-bearing line in this file.
+# Deliberately no `ctty:` here, and that is a change worth explaining.
 #
-# The system's own erlinit.config sends the IEx prompt to `tty1` — the framebuffer
-# — which on this board means every crash report, every Logger line and every byte
-# Cog writes to stdout goes somewhere Cog itself is about to take over. A firmware
-# that fails to boot then looks exactly like a firmware with a black screen and no
-# explanation, which is how this configuration was found.
+# It used to say `ctty: "ttyS0"`, because the system sent the IEx prompt to `tty1`
+# — the framebuffer Cog is about to take over — so every crash report and every
+# Logger line went somewhere unreachable, and a firmware that failed to boot
+# looked exactly like one with a black screen. Finding that took a day.
 #
-# Only `ctty` and `verbose`, deliberately: `Nerves.Erlinit.merge_opts/2` merges per
-# key into the system's config, so `-m` mounts, `-r /srv/erlang` and
-# `--boot shoehorn` survive. Setting `env:` here would *replace* the system's `-e`
-# lines and take `ERL_CRASH_DUMP` with them.
+# System v1.2.4 makes `ttyS0` the default, for every project on this image rather
+# than the ones that thought to override it. Overriding it again here would only
+# hide whether that default still holds — so this project relies on it.
 #
-# `-s /usr/bin/nbtty` from the system stays, and with ttyS0 it is finally what its
-# own comment says it is for.
+# `verbose` stays: erlinit then narrates its own steps, which is what turns "the
+# board rebooted" into "the VM exited and here is where". Only these keys, so
+# `Nerves.Erlinit.merge_opts/2` leaves the system's `-m` mounts, `-r /srv/erlang`,
+# `--boot shoehorn` and the `-e ERL_CRASH_DUMP` line alone.
+#
+# The splash pair is the same mechanism pulse_os' monitor uses: fbv (in the
+# system image) draws /etc/splash.png onto /dev/fb0 before the VM starts, and
+# the panel shows the project name instead of a black screen until Cog takes
+# the display over. run_on_exit clears the framebuffer so a VM exit does not
+# leave stale pixels behind fbcon.
 config :nerves, :erlinit,
-  ctty: "ttyS0",
-  verbose: true
+  verbose: true,
+  pre_run_exec: "/bin/show_splash",
+  run_on_exit: "/bin/shutdown_splash"
 
 # Erlang's kernel logger to Elixir's Logger, then into a ring buffer so
 # `RingLogger.next()` over SSH shows Cog's stdout — which is where myelin's

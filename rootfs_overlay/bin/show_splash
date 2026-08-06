@@ -1,0 +1,35 @@
+#!/bin/sh
+# Drawn by erlinit (pre_run_exec) before the Erlang VM starts, so the panel
+# shows the project instead of a black screen while the release boots. fbv
+# ships in the reterminal_dm_cm4 system image; Cog takes the display over as
+# DRM master once the kiosk is up, which is what ends the splash.
+#
+# The cmdline puts the console on tty3 with loglevel=7, so fbcon keeps
+# painting kernel messages over anything fbv draws. Unbinding fbcon from the
+# framebuffer console is what makes the splash stick: after it, nothing but
+# fbv (and later Cog) touches the panel. The serial console on ttyS0 is
+# unaffected — that is where the logs are meant to be read anyway.
+#
+# Backgrounded and exiting 0 immediately: erlinit waits for pre_run_exec, and
+# the boot must not stall behind a framebuffer that never appears.
+(
+  IMAGE="/etc/splash.png"
+  TIMEOUT=5
+
+  count=0
+  while [ ! -e /dev/fb0 ] && [ $count -lt $TIMEOUT ]; do
+    sleep 1
+    count=$((count + 1))
+  done
+
+  if [ -e /dev/fb0 ]; then
+    for vtcon in /sys/class/vtconsole/vtcon*; do
+      if grep -q "frame buffer" "$vtcon/name" 2>/dev/null; then
+        echo 0 > "$vtcon/bind" 2>/dev/null
+      fi
+    done
+
+    [ -f "$IMAGE" ] && /usr/bin/fbv "$IMAGE" >/dev/null 2>&1
+  fi
+) &
+exit 0
