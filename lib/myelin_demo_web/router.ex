@@ -15,5 +15,6 @@ defmodule MyelinDemoWeb.Router do
     pipe_through :browser
 
     live "/", DemoLive
+    live "/scroll", ScrollLive
   end
 end

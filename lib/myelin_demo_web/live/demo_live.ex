@@ -556,13 +556,35 @@ defmodule MyelinDemoWeb.DemoLive do
             </span>
           </div>
         </:item>
-        <:item label="foreign page">
+        <:item label="scroll page">
           <a
-            href="http://localhost:4001/"
+            href="/scroll"
             class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
           >
-            localhost:4001, not trusted
+            long divs to fling around
           </a>
+        </:item>
+        <:item label="foreign page">
+          <div class="flex flex-col">
+            <a
+              href="http://localhost:4001/"
+              class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
+            >
+              localhost:4001, not trusted
+            </a>
+            <a
+              href="https://nerves-project.org/"
+              class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
+            >
+              nerves-project.org, the real internet
+            </a>
+            <a
+              href="https://browserbench.org/"
+              class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
+            >
+              browserbench.org, how fast is this thing
+            </a>
+          </div>
         </:item>
       </.kv_list>
     </.lane>
