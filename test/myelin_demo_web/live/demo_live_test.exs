@@ -38,11 +38,21 @@ defmodule MyelinDemoWeb.DemoLiveTest do
     assert html =~ Myelin.bundled_dir()
   end
 
-  test "says that no script runs when the extension is not built", %{conn: conn} do
+  test "the notice appears exactly when the extension is not built", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/")
 
-    refute Myelin.available?()
-    assert has_element?(view, "#no-extension")
+    # Both directions rather than `refute Myelin.available?()` and done: that
+    # asserted something about the machine, and any host that has also built for
+    # the target has the .so in ../myelin/priv/webext — so the test failed there
+    # over something the page has no say in. The claim worth making is that the
+    # notice tracks the extension.
+    if Myelin.available?() do
+      refute has_element?(view, "#no-extension"),
+             "the extension is built, so the page should not claim otherwise"
+    else
+      assert has_element?(view, "#no-extension"),
+             "the extension is missing and the page says nothing about it"
+    end
   end
 
   describe "events pushed by scripts" do
