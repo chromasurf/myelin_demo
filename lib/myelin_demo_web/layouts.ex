@@ -38,7 +38,7 @@ defmodule MyelinDemoWeb.Layouts do
         <script defer phx-track-static type="text/javascript" src={~p"/assets/app.js"}>
         </script>
       </head>
-      <body class="h-full bg-zinc-950 text-zinc-100 antialiased">
+      <body class="h-full bg-bg text-fg antialiased">
         <!--
           Inline styles, and that is the point: when this warning is showing,
           app.css is a 404 and every class on this page means nothing. A banner

@@ -1,19 +1,42 @@
 defmodule MyelinDemoWeb.DemoLive do
   @moduledoc """
-  The harness. Four blocks, each aimed at one thing myelin claims to do.
+  The harness. Three lanes, each aimed at one thing myelin claims to do.
 
-  Nothing here is decoration: the input fields are what a keyboard is tested
-  against, the event log is the receiving end of `ctx.emit`, the buttons are the
-  sending end of `push_event`, and the status block shows what the firmware
-  actually handed to Cog rather than what the configuration says.
+  `scripts` switches them on and opens what each can be told. The middle lane is
+  those settings while one is open and the event log otherwise — the receiving
+  end of `ctx.emit`. `playground` is where you provoke something: fields for a
+  keyboard to type into, buttons for the sending end of `push_event`, and what
+  the firmware really hands to Cog rather than what the configuration says.
+
+  Nothing here is decoration. Laid out for the panel it runs on — 1280x800 after
+  rotation, touched rather than clicked. The page itself never scrolls; the lanes
+  that can grow do.
   """
   use Phoenix.LiveView
 
-  alias MyelinDemo.{EventLog, Kiosk, Scripts}
+  import MyelinDemoWeb.UI
+
+  alias MyelinDemo.{EventLog, Kiosk, Scripts, ScriptOptions}
 
   # Cog reloads the page when it restarts, so the update announcing the change
   # has to be on the wire before the restart begins.
   @restart_delay 200
+
+  # Every event the scripts on the path listen for, as `{name, anyone_listening?}`
+  # — rather than a list kept by hand, so a script dropped into /data/myelin
+  # brings its own buttons and one that is not installed leaves none behind.
+  #
+  # Live only while a script that listens is switched on. Two do listen for
+  # screensaver:show, so the button stays live while either of them is.
+  defp pushable(scripts) do
+    scripts
+    |> Enum.flat_map(fn script ->
+      Enum.map(ScriptOptions.listens(script.id), &{&1, script.enabled})
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.map(fn {event, enabled} -> {event, Enum.any?(enabled)} end)
+    |> Enum.sort()
+  end
 
   @impl true
   def mount(_params, _session, socket) do
@@ -21,34 +44,46 @@ defmodule MyelinDemoWeb.DemoLive do
 
     {:ok,
      socket
-     |> assign(entries: EventLog.entries(), restarting: false, typed: %{})
-     |> assign_scripts()}
+     |> assign(entries: EventLog.entries(), restarting: false, typed: %{}, selected: nil)
+     # Cog reloads the page when it restarts, so a fresh mount is the moment the
+     # running Cog and the configuration agree. On the host there is no Cog to
+     # restart, and "waiting" there means "changed since this page loaded".
+     |> assign(applied: Scripts.snapshot())
+     |> assign_scripts()
+     |> assign_settings()}
   end
 
   @impl true
   def handle_event("toggle", %{"id" => id}, socket) do
     Scripts.toggle(id)
-    {:noreply, socket |> assign_scripts() |> schedule_restart()}
+    {:noreply, socket |> assign_scripts() |> assign_settings()}
   end
 
   def handle_event("restart_cog", _params, socket) do
     {:noreply, schedule_restart(socket)}
   end
 
-  def handle_event("set_idle", %{"idle" => idle}, socket) do
-    case Integer.parse(idle) do
-      {seconds, _rest} when seconds > 0 ->
-        Scripts.put_setting("screensaver", :idle, seconds)
-        {:noreply, socket |> assign_scripts() |> schedule_restart()}
-
-      _other ->
-        {:noreply, socket}
-    end
+  # The same button both ways: the one that opened it is where the hand already
+  # is, so it is also where closing it belongs.
+  def handle_event("select_script", %{"script" => id}, socket) do
+    {:noreply, assign(socket, selected: if(socket.assigns.selected == id, do: nil, else: id))}
   end
 
-  def handle_event("set_label", %{"label" => label}, socket) do
-    Scripts.put_setting("branding", :label, label)
-    {:noreply, socket |> assign_scripts() |> schedule_restart()}
+  def handle_event("close_script", _params, socket) do
+    {:noreply, assign(socket, selected: nil)}
+  end
+
+  # The settings form. Only the field that changed is written — writing the whole
+  # form would turn every rendered default into configuration the moment one
+  # field is touched.
+  def handle_event("set_option", %{"_target" => [key]} = params, socket) do
+    {:noreply, write(socket, key, Map.get(params, key, ""))}
+  end
+
+  # A shortcut chip beside a field. Its value goes on the wire as a string
+  # exactly like the field's own, so it takes the same path.
+  def handle_event("pick_option", %{"key" => key, "value" => value}, socket) do
+    {:noreply, write(socket, key, value)}
   end
 
   # The other direction of the bridge: push_event arrives in a script as a window
@@ -92,12 +127,42 @@ defmodule MyelinDemoWeb.DemoLive do
 
   def handle_info(:restart_cog, socket) do
     Kiosk.restart_cog()
-    {:noreply, assign(socket, restarting: false)}
+
+    {:noreply,
+     socket |> assign(restarting: false, applied: Scripts.snapshot()) |> assign_settings()}
   end
 
   defp schedule_restart(socket) do
     Process.send_after(self(), :restart_cog, @restart_delay)
     assign(socket, restarting: true)
+  end
+
+  # Which script is being edited is server state, not something the client hands
+  # over, and only a key the table knows may be written — otherwise this form
+  # would be a way to set "enabled", or anything else, from a crafted payload.
+  defp write(socket, key, raw) do
+    id = socket.assigns.selected
+
+    case id && ScriptOptions.fetch(id, key) do
+      nil ->
+        socket
+
+      option ->
+        case ScriptOptions.cast(option, raw) do
+          {:ok, value} ->
+            Scripts.put_setting(id, key, value)
+            assign_settings(socket)
+
+          :default ->
+            Scripts.delete_setting(id, key)
+            assign_settings(socket)
+
+          # No assign at all. A diff here would patch the field the finger is
+          # still in back to the last value that parsed.
+          :error ->
+            socket
+        end
+    end
   end
 
   defp assign_scripts(socket) do
@@ -106,309 +171,477 @@ defmodule MyelinDemoWeb.DemoLive do
         Map.put(script, :enabled, Scripts.enabled?(script.id))
       end)
 
-    assign(socket,
-      scripts: scripts,
-      idle: Scripts.settings("screensaver")["idle"] || 120,
-      label: Scripts.settings("branding")["label"] || "myelin"
-    )
+    assign(socket, scripts: scripts, enabled_count: Enum.count(scripts, & &1.enabled))
+  end
+
+  defp assign_settings(socket) do
+    settings = Scripts.snapshot()
+
+    assign(socket, settings: settings, waiting: waiting(socket.assigns.applied, settings))
+  end
+
+  # Everything that differs from what Cog was started with. Derived rather than
+  # tallied, so putting a value back by hand clears its mark instead of leaving
+  # a counter one too high.
+  defp waiting(applied, current) do
+    applied
+    |> flatten()
+    |> MapSet.symmetric_difference(flatten(current))
+    |> Enum.map(fn {id, key, _value} -> {id, key} end)
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+
+  defp flatten(config) do
+    for {id, settings} <- config,
+        {key, value} <- settings,
+        into: MapSet.new(),
+        do: {id, key, value}
   end
 
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="mx-auto flex min-h-full max-w-[1280px] flex-col gap-4 p-4">
-      <header class="flex items-baseline justify-between border-b border-zinc-800 pb-2">
-        <h1 class="font-mono text-lg font-semibold">myelin demo</h1>
-        <span class="font-mono text-xs text-zinc-500">
-          {length(@scripts)} scripts on the search path
-        </span>
+    <div class="flex h-screen flex-col overflow-hidden">
+      <%!--
+        `pr-24` rather than `px-4`, and it is the debug-overlay script that decides
+        that. It toggles on three taps inside an 80×80 box in the top-right corner
+        (CORNER_PX in priv/scripts/debug-overlay/debug-overlay.js), and this header
+        is 56px tall — so a button flush to the right edge sits inside that box, and
+        restarting Cog three times in a row opens the overlay instead. 96px of
+        padding keeps the button clear of it and leaves the corner to the script.
+
+        Which is the right way round for this page: the whole point of the harness
+        is that every bundled script can be switched on, so the harness is the one
+        that has to stay out of their way.
+      --%>
+      <header class="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg-raised pl-4 pr-24">
+        <div class="flex items-baseline gap-3">
+          <h1 class="text-base font-semibold">myelin demo</h1>
+          <span class="text-sm text-fg-muted">reterminal dm</span>
+        </div>
+
+        <%!--
+          Settings are read once, when the web process starts, so a change is not
+          live until Cog is restarted. One apply point rather than a restart per
+          keystroke — the sentence carries the news, the variant the emphasis.
+          Never disabled: restarting by hand is a legitimate move on a panel.
+        --%>
+        <div class="flex items-center gap-3">
+          <span :if={@waiting != []} id="waiting-changes" class="text-sm text-fg-muted">
+            {waiting_note(@waiting)}
+          </span>
+
+          <.button
+            variant={if @waiting == [], do: :secondary, else: :primary}
+            phx-click="restart_cog"
+            id="restart-cog"
+            disabled={@restarting}
+          >
+            {if @restarting, do: "restarting cog…", else: "restart cog"}
+          </.button>
+        </div>
       </header>
 
-      <.no_extension_notice :if={!Myelin.available?()} />
+      <%!--
+        One sentence, in the place it applies to: the whole page. Not a dashed
+        box with a caps heading — that is a decoration pretending to be a warning.
+      --%>
+      <p
+        :if={!Myelin.available?()}
+        id="no-extension"
+        class="shrink-0 border-b border-border bg-bg-raised px-4 py-2.5 text-sm text-fg-muted"
+      >
+        No script is running here. The loader is a WPE WebKit extension that Cog
+        loads, and there is no Cog on this host — the keyboard, the screensaver and
+        the badge appear on the device. The switches below still write the
+        configuration it will be handed.
+      </p>
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div class="flex flex-col gap-4">
-          <.scripts_block scripts={@scripts} restarting={@restarting} idle={@idle} label={@label} />
-          <.inputs_block typed={@typed} />
-        </div>
-
-        <div class="flex flex-col gap-4">
-          <.events_block entries={@entries} />
-          <.status_block scripts={@scripts} />
-        </div>
+      <%!--
+        The settings take the middle lane while one is open, so they sit against
+        the list they belong to. The playground keeps the right lane in both
+        states — it belongs to the firmware, not to the script under the finger.
+      --%>
+      <div class="grid min-h-0 flex-1 grid-cols-[320px_1fr_380px] gap-3 p-3">
+        <.scripts_lane
+          scripts={@scripts}
+          enabled_count={@enabled_count}
+          selected={@selected}
+          waiting={@waiting}
+        />
+        <.settings_lane
+          :if={selected_script(@scripts, @selected)}
+          script={selected_script(@scripts, @selected)}
+          settings={@settings}
+        />
+        <.events_lane :if={is_nil(selected_script(@scripts, @selected))} entries={@entries} />
+        <.state_lane typed={@typed} scripts={@scripts} />
       </div>
     </div>
     """
   end
 
-  defp no_extension_notice(assigns) do
+  attr :scripts, :list, required: true
+  attr :enabled_count, :integer, required: true
+  attr :selected, :any, required: true
+  attr :waiting, :list, required: true
+
+  defp scripts_lane(assigns) do
     ~H"""
-    <section class="rounded-lg border border-amber-700/60 bg-amber-950/40 p-3">
-      <h2 class="mb-1 font-mono text-sm font-semibold text-amber-300">
-        No script is running on this page
-      </h2>
+    <.lane id="lane-scripts" name="scripts" body_class="overflow-y-auto">
+      <:actions>
+        <span class="text-xs text-fg-muted">{@enabled_count} of {length(@scripts)} on</span>
+      </:actions>
 
-      <p class="mb-2 font-mono text-[11px] leading-relaxed text-amber-100/80">
-        Expected, and not fixable here. myelin's loader is a WPE WebKit web
-        process extension: it is cross-compiled against a Nerves system's headers
-        and <code>dlopen</code>ed by Cog. On <code>MIX_TARGET=host</code> the
-        native build is skipped and there is no Cog to load it into, so the
-        onscreen keyboard, the screensaver and the branding badge appear on the
-        device and nowhere else. The switches below still write the configuration
-        Cog will be handed — you can watch <code>MYELIN_CONFIG</code> change.
-      </p>
+      <.switch_row
+        :for={script <- @scripts}
+        label={script.id}
+        description={script.name}
+        note={row_note(script, @waiting)}
+        selected={script.enabled}
+        phx-click="toggle"
+        phx-value-id={script.id}
+      >
+        <:trailing>
+          <%!--
+            phx-value-script, not phx-value-id: the checkbox in the same row
+            already carries that one, and a selector matching both controls is a
+            trap for anything driving the page.
 
-      <div class="grid grid-cols-1 gap-2 font-mono text-[11px] sm:grid-cols-2">
-        <div>
-          <div class="mb-1 text-emerald-400">what this page does test</div>
-          <ul class="space-y-0.5 text-zinc-400">
-            <li>· the LiveView bridge, both directions</li>
-            <li>· the search path and MYELIN_CONFIG</li>
-            <li>· the asset pipeline — <code>mix assets.build</code></li>
-            <li>· the script bundle — <code>mix test</code></li>
-          </ul>
-        </div>
-        <div>
-          <div class="mb-1 text-amber-400">what needs the device</div>
-          <ul class="space-y-0.5 text-zinc-400">
-            <li>· every script, all nine of them</li>
-            <li>· injection, and myelin's own logging</li>
-            <li>· the trust boundary on :4001</li>
-            <li>· touch, rotation, the panel</li>
-          </ul>
-        </div>
-      </div>
+            A small badge, but the button around it is the full height of the
+            row — the thing you see is quiet, the thing you hit is not.
+          --%>
+          <button
+            type="button"
+            phx-click="select_script"
+            phx-value-script={script.id}
+            aria-label={"settings for " <> script.id}
+            aria-expanded={to_string(@selected == script.id)}
+            class={[
+              "flex shrink-0 items-center pl-2 pr-3",
+              "focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg",
+              "active:bg-bg-subtle"
+            ]}
+          >
+            <span class={[
+              "inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-2xs",
+              if(@selected == script.id,
+                do: "border-fg bg-fg text-fg-inverse",
+                else: "border-border text-fg-muted"
+              )
+            ]}>
+              settings
+              <%!--
+              Drawn rather than typed: the kiosk font stack has no chevron, so a ›
+              in the markup is a box on the panel — the same reason navbar draws
+              its own icons.
 
-      <p class="mt-2 font-mono text-[11px] text-zinc-500">
-        The bridge does work here. Paste this into the browser console and it
-        appears in the event log — the same call <code>ctx.emit</code> makes:
-      </p>
-      <pre class="mt-1 overflow-x-auto rounded bg-zinc-950 p-2 font-mono text-[10px] text-zinc-300">{bridge_snippet()}</pre>
-    </section>
+              It points down while closed and to the right while open, because
+              that is where the settings are — the lane beside this one, not
+              underneath the row.
+            --%>
+              <svg
+                viewBox="0 0 12 12"
+                aria-hidden="true"
+                class={[
+                  "size-2.5 shrink-0 transition-transform",
+                  @selected == script.id && "-rotate-90"
+                ]}
+              >
+                <path
+                  d="M3 5l3 3 3-3"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+          </button>
+        </:trailing>
+      </.switch_row>
+    </.lane>
     """
   end
 
-  # Out of the template because HEEx reads `{` as interpolation, and this snippet
-  # is mostly braces.
-  defp bridge_snippet do
-    ~S|liveSocket.js().push(document.querySelector("[data-phx-main]"), "myelin:hello:host", {value: {}})|
+  # Where the unapplied changes are matters more than the stability of a script
+  # you are in the middle of changing.
+  defp row_note(script, waiting) do
+    if Enum.any?(waiting, fn {id, _key} -> id == script.id end) do
+      "changed"
+    else
+      stability_note(script.stability)
+    end
   end
 
-  attr :scripts, :list, required: true
-  attr :restarting, :boolean, required: true
-  attr :idle, :any, required: true
-  attr :label, :string, required: true
+  # "stable" is the default and needs no saying; the other three are worth a word.
+  defp stability_note(:stable), do: nil
+  defp stability_note(:beta), do: "beta"
+  defp stability_note(:app), do: "this app"
+  defp stability_note(:data), do: "/data"
+  defp stability_note(_other), do: nil
 
-  defp scripts_block(assigns) do
+  defp waiting_note([_one]), do: "1 change waiting"
+  defp waiting_note(waiting), do: "#{length(waiting)} changes waiting"
+
+  attr :entries, :list, required: true
+
+  defp events_lane(assigns) do
     ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <div class="mb-2 flex items-center justify-between">
-        <h2 class="font-mono text-sm font-semibold text-zinc-300">Scripts</h2>
-        <div class="flex items-center gap-2">
-          <span :if={@restarting} class="font-mono text-xs text-amber-400">restarting cog…</span>
-          <button
-            phx-click="restart_cog"
-            class="min-h-11 rounded border border-zinc-700 px-3 font-mono text-xs hover:bg-zinc-800"
-          >
-            restart cog
-          </button>
-        </div>
-      </div>
+    <.lane
+      id="lane-events"
+      name="events from scripts"
+      body_class="min-h-0 overflow-y-auto px-3 py-1"
+    >
+      <.empty_state :if={@entries == []}>
+        Nothing announced yet. What a script emits with <code class="font-mono">ctx.emit</code>
+        arrives here.
+      </.empty_state>
 
-      <p class="mb-2 font-mono text-[11px] leading-snug text-zinc-500">
-        Manifests and configuration are read once, when Cog's web process starts —
-        so every change here restarts the browser.
-      </p>
-
-      <ul class="grid grid-cols-1 gap-1 sm:grid-cols-2">
-        <li :for={script <- @scripts}>
-          <button
-            phx-click="toggle"
-            phx-value-id={script.id}
-            class={[
-              "flex min-h-11 w-full items-center gap-2 rounded px-2 text-left font-mono text-xs",
-              script.enabled && "bg-emerald-500/15 text-emerald-300",
-              !script.enabled && "text-zinc-400 hover:bg-zinc-800"
-            ]}
-            title={script.description}
-          >
-            <span class={[
-              "inline-block size-3 shrink-0 rounded-sm border",
-              script.enabled && "border-emerald-400 bg-emerald-400",
-              !script.enabled && "border-zinc-600"
-            ]} />
-            <span class="truncate">{script.id}</span>
-            <span :if={script.from != :bundled} class="ml-auto shrink-0 text-[10px] text-sky-400">
-              {script.from}
+      <.stack_rail :if={@entries != []}>
+        <.stack_item :for={entry <- @entries}>
+          <:title>{entry.name}</:title>
+          <:meta>
+            <span>{Calendar.strftime(entry.at, "%H:%M:%S")}</span>
+            <span :if={entry.params != %{}} class="truncate font-mono">
+              {inspect(entry.params)}
             </span>
-          </button>
-        </li>
-      </ul>
+          </:meta>
+        </.stack_item>
+      </.stack_rail>
 
-      <div class="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3">
-        <form id="screensaver-idle" phx-change="set_idle" class="flex flex-col gap-1">
-          <label class="font-mono text-[11px] text-zinc-500">screensaver idle (s)</label>
-          <input
-            type="number"
-            name="idle"
-            value={@idle}
-            min="1"
-            class="min-h-11 rounded border border-zinc-700 bg-zinc-950 px-2 font-mono text-xs"
-          />
-        </form>
-        <form id="branding-label" phx-change="set_label" class="flex flex-col gap-1">
-          <label class="font-mono text-[11px] text-zinc-500">branding label</label>
-          <input
-            type="text"
-            name="label"
-            value={@label}
-            class="min-h-11 rounded border border-zinc-700 bg-zinc-950 px-2 font-mono text-xs"
-          />
-        </form>
+      <:footer>
+        <.button variant={:ghost} phx-click="clear_log" id="clear-log" class="ml-auto">
+          clear
+        </.button>
+      </:footer>
+    </.lane>
+    """
+  end
+
+  attr :script, :map, required: true
+  attr :settings, :map, required: true
+
+  defp settings_lane(assigns) do
+    assigns =
+      assign(assigns,
+        options: ScriptOptions.for_script(assigns.script.id),
+        set: Map.get(assigns.settings, assigns.script.id, %{})
+      )
+
+    ~H"""
+    <.lane id="lane-settings" name={@script.id} body_class="space-y-4 overflow-y-auto p-3">
+      <:actions>
+        <.button variant={:ghost} phx-click="close_script" id="close-script">close</.button>
+      </:actions>
+
+      <p class="text-sm text-fg-muted">{@script.description}</p>
+
+      <%!--
+        The id carries the script, or LiveView patches the form of the one before
+        it instead of replacing it, and stale values stay on screen.
+
+        Two columns: at this width a stack of single fields is a long scroll for
+        six settings, and every one of them is short.
+
+        Columns rather than a grid, because these are no longer all one height. A
+        grid aligns rows, so a four-answer radio group beside a single field
+        leaves a hole the height of three answers next to it — and the hole reads
+        as a missing setting. Columns pack instead of align, and each setting asks
+        not to be broken across the two.
+      --%>
+      <form
+        :if={@options != []}
+        id={"settings-" <> @script.id}
+        phx-change="set_option"
+        class="columns-2 gap-x-4"
+      >
+        <.option_row :for={option <- @options} option={option} set={Map.get(@set, option.key)} />
+      </form>
+
+      <%!--
+        Nothing to offer, and the two reasons differ. A script this build knows
+        that reads no configuration is not the same as one copied onto the device
+        that this build has never heard of — for the second, what it will be
+        handed is still worth showing.
+      --%>
+      <.empty_state :if={@options == [] and ScriptOptions.known?(@script.id)}>
+        Nothing to set. This one reads no configuration.
+      </.empty_state>
+
+      <div :if={!ScriptOptions.known?(@script.id)} class="space-y-2">
+        <p class="text-sm text-fg-muted">
+          This build has no option list for this script. What myelin will hand it is below.
+        </p>
+        <.empty_state :if={@set == %{}}>Nothing configured.</.empty_state>
+        <.kv_list :if={@set != %{}}>
+          <:item :for={{key, value} <- @set} label={key}>
+            <span class="font-mono text-xs">{inspect(value)}</span>
+          </:item>
+        </.kv_list>
       </div>
-    </section>
+    </.lane>
     """
   end
 
   attr :typed, :map, required: true
-
-  defp inputs_block(assigns) do
-    ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <h2 class="mb-2 font-mono text-sm font-semibold text-zinc-300">Input</h2>
-      <p class="mb-2 font-mono text-[11px] leading-snug text-zinc-500">
-        A numeric field must bring up the keypad, the others the letters. What
-        arrives below is proof the keyboard wrote through the native value setter.
-      </p>
-
-      <!--
-        The id is not cosmetic here. A Cog restart reconnects the LiveView, and
-        form recovery is what keeps whatever was typed with the onscreen keyboard
-        from vanishing at exactly the moment you were testing it.
-      -->
-      <form id="probe-fields" phx-change="typed" class="grid grid-cols-2 gap-2">
-        <input type="text" name="text" placeholder="text" class={input_class()} />
-        <input type="number" name="number" placeholder="number" class={input_class()} />
-        <input type="email" name="email" placeholder="email" class={input_class()} />
-        <input type="password" name="password" placeholder="password" class={input_class()} />
-        <select name="choice" class={input_class()}>
-          <option value="">select…</option>
-          <option value="de">de</option>
-          <option value="en">en</option>
-        </select>
-        <textarea name="area" placeholder="textarea" rows="1" class={input_class()}></textarea>
-      </form>
-
-      <pre class="mt-2 overflow-x-auto rounded bg-zinc-950 p-2 font-mono text-[11px] text-zinc-400">{inspect(@typed, pretty: true)}</pre>
-
-      <a
-        href="http://localhost:4001/"
-        class="mt-2 inline-block font-mono text-xs text-sky-400 underline"
-      >
-        → the foreign page on :4001 (not a trusted origin)
-      </a>
-    </section>
-    """
-  end
-
-  attr :entries, :list, required: true
-
-  defp events_block(assigns) do
-    ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <div class="mb-2 flex items-center justify-between">
-        <h2 class="font-mono text-sm font-semibold text-zinc-300">
-          Events from scripts
-        </h2>
-        <button
-          phx-click="clear_log"
-          class="min-h-11 rounded border border-zinc-700 px-3 font-mono text-xs hover:bg-zinc-800"
-        >
-          clear
-        </button>
-      </div>
-
-      <div class="mb-2 flex flex-wrap gap-1">
-        <button
-          :for={event <- ~w(screensaver:show screensaver:hide branding:refresh)}
-          phx-click="push"
-          phx-value-event={event}
-          class="min-h-11 rounded border border-sky-800 px-2 font-mono text-[11px] text-sky-300 hover:bg-sky-950"
-        >
-          push {event}
-        </button>
-      </div>
-
-      <ol class="max-h-64 overflow-y-auto font-mono text-[11px]">
-        <li :if={@entries == []} class="py-1 text-zinc-600">
-          nothing yet — switch a script on, or wait for the screensaver
-        </li>
-        <li
-          :for={entry <- @entries}
-          class="flex gap-2 border-b border-zinc-800/60 py-1 last:border-0"
-        >
-          <span class="shrink-0 text-zinc-600">{time(entry.at)}</span>
-          <span class="shrink-0 text-emerald-400">{entry.name}</span>
-          <span :if={entry.params != %{}} class="truncate text-zinc-500">
-            {inspect(entry.params)}
-          </span>
-        </li>
-      </ol>
-    </section>
-    """
-  end
-
   attr :scripts, :list, required: true
 
-  defp status_block(assigns) do
+  defp state_lane(assigns) do
     assigns =
       assign(assigns,
         available: Myelin.available?(),
-        extension: Myelin.extension_path(),
         path: Scripts.search_path(),
-        config: Myelin.config()
+        pushable: pushable(assigns.scripts)
       )
 
     ~H"""
-    <section class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-      <h2 class="mb-2 font-mono text-sm font-semibold text-zinc-300">
-        What the firmware handed to Cog
-      </h2>
+    <.lane id="lane-state" name="playground" body_class="space-y-5 overflow-y-auto p-3">
+      <div class="space-y-2">
+        <form id="probe-fields" phx-change="typed" class="grid grid-cols-2 gap-2">
+          <.text_input name="text" placeholder="letters" />
+          <.text_input type="number" name="number" placeholder="123" inputmode="numeric" />
+          <.text_input type="email" name="email" placeholder="a@b.c" />
+          <.select name="choice" prompt="select" options={[{"de", "de"}, {"en", "en"}]} />
+        </form>
+        <p class="truncate text-xs text-fg-muted">
+          <span :if={@typed == %{}}>Type into a field to see what LiveView receives.</span>
+          <span :if={@typed != %{}} class="font-mono">{inspect(@typed)}</span>
+        </p>
+      </div>
 
-      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[11px]">
-        <dt class="text-zinc-500">available?</dt>
-        <dd class={if @available, do: "text-emerald-400", else: "text-amber-400"}>
-          {@available}
-          <span :if={!@available} class="text-zinc-500">
-            — expected on MIX_TARGET=host, the native build is skipped there
+      <%!--
+        The sending end of the bridge, beside the fields rather than under the
+        log: both are things you do to a script from here. What comes back lands
+        in the log on its own.
+      --%>
+      <div class="flex flex-wrap gap-2">
+        <%!--
+          Muted while nothing is listening. The kit's disabled state already says
+          it, and a push into a page where the script is not running would look
+          like the script ignoring it.
+        --%>
+        <.button
+          :for={{event, live} <- @pushable}
+          phx-click="push"
+          phx-value-event={event}
+          disabled={!live}
+          title={!live && "nothing is listening for this — switch the script on"}
+          class="font-mono"
+        >
+          {event}
+        </.button>
+      </div>
+
+      <.kv_list>
+        <:item label="extension">
+          <span class="flex items-center gap-2">
+            <.status_dot variant={if @available, do: :online, else: :warning} />
+            {if @available, do: "loaded", else: "not built on this host"}
           </span>
-        </dd>
-
-        <dt class="text-zinc-500">extension</dt>
-        <dd class="truncate text-zinc-400">{@extension}</dd>
-
-        <dt class="text-zinc-500">MYELIN_PATH</dt>
-        <dd class="text-zinc-400">
-          <div :for={{dir, index} <- Enum.with_index(@path)} class="truncate">
-            <span class="text-zinc-600">{index}</span>
-            {dir}
+        </:item>
+        <:item label="search path">
+          <%!--
+          Tail only. The release prefix is 80 characters that say nothing, and
+          what matters — which directory wins — is at the end.
+        --%>
+          <div class="flex flex-col gap-0.5 font-mono text-xs">
+            <span :for={{dir, index} <- Enum.with_index(@path)} title={dir} class="truncate">
+              <span class="text-fg-muted">{index}</span> {path_tail(dir)}
+            </span>
           </div>
-        </dd>
-
-        <dt class="text-zinc-500">MYELIN_CONFIG</dt>
-        <dd>
-          <pre class="overflow-x-auto text-zinc-400">{inspect(@config, pretty: true)}</pre>
-        </dd>
-      </dl>
-    </section>
+        </:item>
+        <:item label="foreign page">
+          <a
+            href="http://localhost:4001/"
+            class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
+          >
+            localhost:4001, not trusted
+          </a>
+        </:item>
+      </.kv_list>
+    </.lane>
     """
   end
 
-  defp input_class do
-    "min-h-11 rounded border border-zinc-700 bg-zinc-950 px-2 font-mono text-xs placeholder:text-zinc-600"
+  attr :option, :map, required: true
+  attr :set, :any, default: nil, doc: "what the configuration holds, or nil for the default"
+
+  defp option_row(assigns) do
+    ~H"""
+    <div class="mb-4 space-y-1.5 break-inside-avoid">
+      <%!--
+        Both are plain inputs inside the form, so they take the same phx-change
+        as the fields do and need no click of their own.
+      --%>
+      <.radio_group
+        :if={@option.kind == :enum}
+        label={@option.label}
+        name={@option.key}
+        value={ScriptOptions.current(@option, @set)}
+        options={ScriptOptions.choices(@option)}
+      />
+
+      <.checkbox_field
+        :if={@option.kind == :flag}
+        name={@option.key}
+        label={@option.label}
+        checked={ScriptOptions.current(@option, @set) == true}
+      />
+
+      <%!--
+        A field shows only what was set, with the default as its placeholder —
+        that is what makes "chosen" and "default" tell apart without a badge.
+        Debounced rather than applied on Enter: the onscreen keyboard writes
+        through the native value setter and fires input, but a synthesised Enter
+        submits no form.
+      --%>
+      <.text_input
+        :if={@option.kind == :number}
+        type="number"
+        inputmode="numeric"
+        name={@option.key}
+        value={@set}
+        placeholder={to_string(@option.default)}
+        label={field_label(@option)}
+        phx-debounce="400"
+      />
+
+      <.text_input
+        :if={@option.kind == :text}
+        name={@option.key}
+        value={display(@set)}
+        placeholder={display(@option.default)}
+        label={field_label(@option)}
+        phx-debounce="400"
+      />
+
+      <.chip_group
+        :if={@option.kind in [:number, :text] and @option[:quick]}
+        value={@set}
+        options={Enum.map(@option.quick, &{to_string(&1), &1})}
+        phx-click="pick_option"
+        phx-value-key={@option.key}
+      />
+
+      <p :if={@option[:note]} class="text-xs text-fg-muted">{@option.note}</p>
+    </div>
+    """
   end
 
-  defp time(%DateTime{} = at) do
-    Calendar.strftime(at, "%H:%M:%S")
+  defp field_label(%{unit: unit} = option), do: "#{option.label} (#{unit})"
+  defp field_label(option), do: option.label
+
+  defp selected_script(_scripts, nil), do: nil
+  defp selected_script(scripts, id), do: Enum.find(scripts, &(&1.id == id))
+
+  # A list setting is typed as words and shown the same way round.
+  defp display(value) when is_list(value), do: Enum.join(value, " ")
+  defp display(value), do: value
+
+  defp path_tail(dir) do
+    dir |> Path.split() |> Enum.take(-2) |> Path.join()
   end
 end

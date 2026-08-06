@@ -22,8 +22,25 @@ defmodule MyelinDemo.Kiosk do
       how libinput finds the touchscreen. (That example's `init/1` does not
       actually do this, despite its own moduledoc saying so — here it does.)
 
-  The Goodix GT9271 scans at a fixed ~43 Hz. A touch that feels coarse is the
-  panel, not this code.
+  And a fifth that cost a firmware to learn: **the panel is coaxed back with a
+  driver rebind, never with `modprobe -r vc4`.** The system's README prescribes a
+  modprobe cycle for a DSI panel that did not come up, and it is written for the
+  Weston setup in `examples/kiosk.ex` — `examples/kiosk_drm.ex`, the example this
+  module follows, does not do it. Unloading the module takes the framebuffer with
+  it, and on a default configuration of this system that framebuffer is `tty1`,
+  which is where erlinit put the Erlang console. Doing it from `init/1` therefore
+  pulls the console out from under the VM mid-boot. `config/target.exs` moves the
+  console to ttyS0 for its own reasons, but the rebind below is the right shape
+  regardless: it re-probes the display components without touching the module, and
+  only when DSI-1 is actually not connected.
+
+  The Goodix GT9271 reports at ~96 Hz, which it did not always: the ~43 Hz this
+  note used to call a hardware limit was the factory sensor configuration, and
+  system v1.2.3 replaced it (`rootfs_overlay/lib/firmware/goodix_9271_cfg.bin`,
+  plus a driver patch for the spurious interrupts after finger-up). So a touch
+  that feels coarse is worth looking into rather than accepting — starting with
+  whether the kernel found that firmware file at all, since it falls back to the
+  factory config silently apart from one `Direct firmware load ... failed` line.
   """
   use Supervisor
 
@@ -33,6 +50,15 @@ defmodule MyelinDemo.Kiosk do
   @runtime_dir "/run/myelin_demo"
   @touch_device_driver "Goodix-TS"
   @unused_connectors ["HDMI-A-1", "HDMI-A-2"]
+
+  # Named once because `cog_env/0` hands it to Cog and `inspector_port_free?/0`
+  # asks whether Cog could still bind it — two places that have to agree.
+  @inspector_port 9222
+
+  # How long a restart waits for the outgoing Cog to release the display before
+  # giving up and starting anyway. Measured handover is under a second.
+  @release_timeout 5_000
+  @release_interval 100
 
   # libinput calibration matrices, per 90° counter-clockwise quarter turn.
   @calibration_matrices %{
@@ -51,7 +77,7 @@ defmodule MyelinDemo.Kiosk do
 
     prepare_runtime_dir()
     start_udev()
-    cycle_vc4()
+    ensure_drm_display()
     force_connectors_off(@unused_connectors)
     apply_touch_rotation(rotation)
 
@@ -71,6 +97,17 @@ defmodule MyelinDemo.Kiosk do
 
   A no-op when the supervisor is not running, which is the case on
   `MIX_TARGET=host`.
+
+  The wait between stopping and starting is not politeness. `terminate_child/2`
+  returns once the *Erlang* process is down, and Cog's exit is not finished at
+  that point: for a moment it still holds the DRM master and the inspector's
+  listening socket. Start the replacement into that moment and it comes up
+  degraded rather than failing — the page loads, the LiveView mounts, and the
+  panel stays black, because the one thing it could not do was
+  `cog_drm_gles_renderer_handle_egl_image: Cannot set mode (Permission denied)`.
+  The companion symptom is `Error binding to address 0.0.0.0:9222: Address
+  already in use`. Both come from the outgoing process, both are a race, and both
+  disappear once the handover has actually happened.
   """
   def restart_cog do
     case Process.whereis(__MODULE__) do
@@ -82,6 +119,13 @@ defmodule MyelinDemo.Kiosk do
         _ = Supervisor.terminate_child(__MODULE__, Cog)
         _ = Supervisor.delete_child(__MODULE__, Cog)
 
+        await_cog_released()
+
+        # Again on every start, not once in `init/1`: a connector that was forced
+        # off can come back when the outgoing Cog drops the mode, and then Cog's
+        # first-connected pick has two candidates again.
+        force_connectors_off(@unused_connectors)
+
         case Supervisor.start_child(__MODULE__, cog_spec(@rotation)) do
           {:ok, _pid} -> :ok
           {:ok, _pid, _info} -> :ok
@@ -90,9 +134,80 @@ defmodule MyelinDemo.Kiosk do
     end
   end
 
+  # Waits for the outgoing Cog to let go of the display and the inspector port.
+  #
+  # Polled rather than slept: the handover takes about half a second, but it is the
+  # *end* of it that matters, not an average. See `@cog_processes` for the
+  # measurement — and for why waiting on the wrong process is the same as not
+  # waiting at all. The timeout starts Cog anyway and says so; a late Cog beats a
+  # harness whose restart button hangs.
+  defp await_cog_released(waited \\ 0)
+
+  defp await_cog_released(waited) when waited >= @release_timeout do
+    Logger.warning("[Kiosk] Cog still holding the display after #{waited}ms — starting anyway")
+    :ok
+  end
+
+  defp await_cog_released(waited) do
+    if cog_running?() or not inspector_port_free?() do
+      Process.sleep(@release_interval)
+      await_cog_released(waited + @release_interval)
+    else
+      :ok
+    end
+  end
+
+  # All three of Cog's processes, and the two that are easy to forget are the ones
+  # that matter. Measured on the device, right after `terminate_child/2`:
+  #
+  #     T0=3  after_0ms=3  after_250ms=1  after_500ms=0
+  #
+  # `/usr/bin/cog` goes first — it is gone within ~120ms — while
+  # `WPEWebProcess` and `WPENetworkProcess` live on to ~500ms, and they are what
+  # still holds the DRM master. A first version of this matched only "bin/cog",
+  # returned after 120ms, and restarted Cog straight into a black screen. The
+  # inspector port is no safety net either: it belongs to the main process and
+  # frees up on the same early schedule.
+  #
+  # Anchored on the full paths rather than a loose "cog", which would also match
+  # `watchdogd` and `brcmf_wdog` in busybox `ps` output.
+  @cog_processes ~r{bin/cog|WPENetworkProcess|WPEWebProcess}
+
+  defp cog_running? do
+    with path when is_binary(path) <- System.find_executable("ps"),
+         {output, 0} <- System.cmd(path, [], stderr_to_stdout: true) do
+      Regex.match?(@cog_processes, output)
+    else
+      _no_ps_or_it_failed -> false
+    end
+  end
+
+  # The inspector socket is the one piece of Cog's state that can be asked about
+  # directly, and it fails the same way the DRM master does — so it stands in for
+  # both. `reuseaddr: false` on purpose: the question is whether Cog could bind
+  # here, and Cog cannot when something else still holds it.
+  defp inspector_port_free? do
+    case :gen_tcp.listen(@inspector_port, [:binary, reuseaddr: false]) do
+      {:ok, socket} ->
+        :gen_tcp.close(socket)
+        true
+
+      {:error, _in_use} ->
+        false
+    end
+  end
+
   @doc "The child spec Cog is started with, built from the configuration as it is now."
   def cog_spec(rotation \\ @rotation) do
-    Supervisor.child_spec({MuonTrap.Daemon, ["cog", cog_args(rotation), [env: cog_env()]]},
+    # `log_output:` is what actually connects Cog to the Logger, and without it
+    # `MuonTrap.Daemon` reads Cog's output and drops it. That is easy to miss,
+    # because Cog also writes to the console it inherited — so its lines show up on
+    # the serial console (with no `[info]` prefix, the tell) while
+    # `RingLogger.next()` over SSH stays empty of them. Measured before this
+    # option: 192 lines in the ring buffer, none of them Cog's.
+    opts = [env: cog_env(), log_output: :info, stderr_to_stdout: true]
+
+    Supervisor.child_spec({MuonTrap.Daemon, ["cog", cog_args(rotation), opts]},
       id: Cog,
       restart: :permanent
     )
@@ -115,14 +230,15 @@ defmodule MyelinDemo.Kiosk do
   Cog's environment, myelin's contribution appended.
 
   `G_MESSAGES_DEBUG` is set from the start rather than kept for troubleshooting:
-  `MuonTrap.Daemon` pipes Cog's stdout into the Logger, so myelin's account of
-  which manifests it found and which scripts it injected ends up in `RingLogger`
-  where `RingLogger.next()` over SSH can read it.
+  with `log_output:` in `cog_spec/1`, `MuonTrap.Daemon` pipes Cog's stdout into the
+  Logger, so myelin's account of which manifests it found and which scripts it
+  injected ends up in `RingLogger` where `RingLogger.next()` over SSH can read it.
+  Both halves are needed — see `cog_spec/1` for what happens with only this one.
   """
   def cog_env do
     [
       {"XDG_RUNTIME_DIR", @runtime_dir},
-      {"WEBKIT_INSPECTOR_HTTP_SERVER", "0.0.0.0:9222"},
+      {"WEBKIT_INSPECTOR_HTTP_SERVER", "0.0.0.0:#{@inspector_port}"},
       {"G_MESSAGES_DEBUG", "myelin"}
     ] ++ Myelin.browser_env(extra: MyelinDemo.Scripts.extra_dirs())
   end
@@ -145,11 +261,49 @@ defmodule MyelinDemo.Kiosk do
     cmd("udevadm", ["settle", "--timeout=30"])
   end
 
-  # The DSI panel does not always come up by itself; the system's README
-  # prescribes a modprobe cycle after udev has settled.
-  defp cycle_vc4 do
-    cmd("modprobe", ["-r", "vc4"])
-    cmd("modprobe", ["vc4"])
+  # The DSI panel does not always come up by itself: after a warm reboot vc4 can
+  # leave the DSI PHY in a state a fresh probe would have avoided. Rebinding the
+  # driver re-probes every display component, which is enough — see the fifth note
+  # in the moduledoc for why the obvious `modprobe -r vc4` is not.
+  #
+  # Conditional, and that is the point. A rebind on a panel that is already up
+  # costs a black screen for a moment and buys nothing, so the status is read
+  # first. The sleep is for DRM to finish settling after udev's trigger; without it
+  # the status file can still say what it said before the panel probed.
+  defp ensure_drm_display do
+    Process.sleep(200)
+
+    case dsi_status() do
+      :connected ->
+        :ok
+
+      status ->
+        Logger.warning("[Kiosk] DSI-1 is #{status} after udev — rebinding vc4-drm")
+
+        # "gpu" is the platform device name the vc4-drm driver binds to.
+        File.write("/sys/bus/platform/drivers/vc4-drm/unbind", "gpu")
+        Process.sleep(200)
+        File.write("/sys/bus/platform/drivers/vc4-drm/bind", "gpu")
+
+        cmd("udevadm", ["settle", "--timeout=10"])
+        Process.sleep(500)
+    end
+
+    :ok
+  end
+
+  # The card number is not stable across a rebind, hence the wildcard rather than a
+  # path. Several cards can match; any one of them reporting "connected" is enough.
+  defp dsi_status do
+    case Path.wildcard("/sys/class/drm/card*-DSI-1/status") do
+      [] ->
+        :absent
+
+      paths ->
+        if Enum.any?(paths, &match?({:ok, "connected\n"}, File.read(&1))),
+          do: :connected,
+          else: :disconnected
+    end
   end
 
   @doc "Force connectors off so Cog's first-connected pick lands on DSI-1."

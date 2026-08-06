@@ -30,11 +30,57 @@ exists to make one claim falsifiable.
 | `assets/js/myelin/branding/` | a script built by the asset pipeline (TypeScript + esbuild + Tailwind) |
 | `priv/myelin/branding/` | its hand-written manifest, and the gitignored `build/` beside it |
 | `lib/myelin_demo/kiosk.ex` | Cog on KMS/DRM, and `restart_cog/0` |
+| `lib/myelin_demo_web/components/ui.ex` | the Chromasurf UI kit, scaled for touch |
 
 Scripts are switched from the page: a tap writes `Application.put_env(:myelin,
 :scripts, …)` and restarts Cog, because myelin reads manifests and configuration
 once when the web process starts. That limitation is the reason this page exists
 in the shape it does.
+
+### Design
+
+Tokens come from [`chromasurf/design`](../../design); the layout follows the
+GitButler shape that design system takes as its reference. Three lanes, each one
+concern:
+
+| lane | what it is |
+|---|---|
+| `scripts` | the switch list — a checkbox, the name over its description, a quiet note at the end |
+| `events` | a stack rail: one node per `ctx.emit`, newest first |
+| `handed to cog` | the input fields, the settings, and `MYELIN_PATH` as it will be passed |
+
+Four departures from the kit, all for the same reason — this is a tool on a
+panel in a workshop, not a product page:
+
+- **No web fonts.** The workbench loads Inter, Manrope and JetBrains Mono from a
+  CDN. A kiosk has no network, and Inter in particular is the single most
+  recognisable marker of a generated interface. System stacks instead: SF on the
+  Mac, Liberation on the panel. `document.fonts` is empty and stays that way.
+
+- **Mono is for machine text only** — paths, payloads, event names. Not labels,
+  titles or buttons. UI set in mono reads as terminal output rather than as
+  something you operate, which is also why GitButler keeps mono to source and
+  logs.
+
+- **Colour means something or it is grey.** Status colours stay: a failed thing
+  being red is information. Buttons, list state and markers are neutral. What
+  went: a coloured badge on every row, an icon standing in for every heading, a
+  caps label over every section, a border around every card, a subtitle
+  explaining what the control above it obviously does. Those are the defaults
+  that make an interface look generated, and they were all in here.
+
+- **Hit targets are 44 px**, with no smaller size available — a `:sm` variant is
+  how the footer buttons quietly ended up at 32. `hover:` never carries state on
+  its own: a finger leaves no cursor, and a `:hover` left standing after a tap
+  reads as "still selected".
+
+Every text element is measured against WCAG AA on each change (57 currently, all
+passing) and every interactive element against the 44 px floor. The page is laid
+out for 1280×800 and never scrolls; lanes that grow scroll inside themselves.
+
+The foreign page on `:4001` is exempt from all of this. Its whole purpose is that
+browser defaults stay browser defaults — styling it would make the preflight
+check meaningless.
 
 ## Running it
 
@@ -54,27 +100,18 @@ them, so editing `branding.ts` re-bundles the script immediately. If the assets 
 missing anyway, the page says so in a banner styled with inline colours, because
 by then its own stylesheet is a 404 too.
 
-### No script runs on the host, and that cannot be fixed here
+### Scripts run on the device
 
-Worth saying plainly, because a first look suggests the whole thing is broken:
-**the onscreen keyboard, the screensaver and the branding badge do not appear on
-your laptop.** myelin's loader is a WPE WebKit web process extension — it is
-cross-compiled against a Nerves system's headers and `dlopen`ed by Cog, and on
-`MIX_TARGET=host` neither exists. `Myelin.available?/0` is false and
-`browser_args/0` correctly returns `[]` rather than pointing Cog at a directory
-that is not there. The page shows a notice saying as much.
+Worth saying plainly, because a first look at the page on a laptop suggests
+something is broken: **the onscreen keyboard, the screensaver and the branding
+badge do not appear there.** myelin's loader is a WPE WebKit web process
+extension — cross-compiled against a Nerves system's headers and `dlopen`ed by
+Cog — and on `MIX_TARGET=host` neither exists. `Myelin.available?/0` is false and
+`browser_args/0` returns `[]` rather than pointing Cog at a directory that is not
+there. The page says as much in a notice.
 
-What the host does give you:
-
-| | |
-|---|---|
-| the LiveView bridge | both directions, with a console snippet on the page to try it |
-| the search path and `MYELIN_CONFIG` | the switches write it; the status block shows the result |
-| the asset pipeline | `mix assets.build`, and the watchers while the server runs |
-| the script bundle | `mix test` pins every claim about it |
-
-What needs the device: every script, the injection itself, myelin's own logging,
-the trust boundary on `:4001`, touch, rotation, the panel.
+Testing happens on the device. What the host is for is building and the test
+suite: `mix assets.build`, `mix test`, `mix firmware`.
 
 ### On the device
 
