@@ -129,6 +129,56 @@ defmodule MyelinDemoWeb.DemoLiveTest do
       assert %{"scripts" => %{"screensaver" => %{"idle" => 45}}} = decoded_config()
     end
 
+    # The chips beside a field carry their value in the button's `value`
+    # attribute, not in phx-value-value: the browser merges the button's value
+    # *property* into the click payload, and on a button without the attribute
+    # that property is "" — which won, so every chip arrived empty and the
+    # server dropped the setting instead of writing it. The selector pins the
+    # attribute so a return to phx-value-value fails here.
+    test "a quick chip writes the value it shows", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      view |> element("button[phx-value-script='screensaver']") |> render_click()
+
+      view
+      |> element("#settings-screensaver button[phx-value-key='idle'][value='2']")
+      |> render_click()
+
+      assert %{"scripts" => %{"screensaver" => %{"idle" => 2}}} = decoded_config()
+    end
+
+    test "an enum_or_text writes named and typed answers to the same key", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/")
+
+      view |> element("button[phx-value-script='screensaver']") |> render_click()
+
+      # A named answer travels under the radios' own name.
+      view
+      |> form("#settings-screensaver")
+      |> render_change(%{"_target" => ["image"], "image" => "/images/bounce.png"})
+
+      assert %{"scripts" => %{"screensaver" => %{"image" => "/images/bounce.png"}}} =
+               decoded_config()
+
+      # The typed answer arrives under the suffixed field and writes the same key.
+      view
+      |> form("#settings-screensaver")
+      |> render_change(%{
+        "_target" => ["image-custom"],
+        "image-custom" => "https://example.com/x.png"
+      })
+
+      assert %{"scripts" => %{"screensaver" => %{"image" => "https://example.com/x.png"}}} =
+               decoded_config()
+
+      # Picking the default answer drops the key, as every control here does.
+      view
+      |> form("#settings-screensaver")
+      |> render_change(%{"_target" => ["image"], "image" => ""})
+
+      refute match?(%{"scripts" => %{"screensaver" => %{"image" => _}}}, decoded_config())
+    end
+
     test "an enum is picked by its radio", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/")
 

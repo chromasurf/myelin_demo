@@ -38,6 +38,7 @@ npm-debug.log
 /priv/static/cache_manifest.json
 /priv/static/*.gz
 /priv/static/favicon-*.svg
+/priv/static/images/bounce-*.png
 
 # Build output of the myelin script. The manifest beside it is hand-written and
 # does belong in the repository — this is the layout myelin's README prescribes.
