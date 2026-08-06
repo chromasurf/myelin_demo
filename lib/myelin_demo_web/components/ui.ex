@@ -186,12 +186,19 @@ defmodule MyelinDemoWeb.UI do
     <div class={["flex flex-col gap-1.5", @class]}>
       <span :if={@label} class="text-xs text-fg-muted">{@label}</span>
       <div class="flex flex-wrap gap-1.5" role="group" aria-label={@label}>
-        <%!-- type=button matters: these sit inside a phx-change form. --%>
+        <%!--
+          type=button matters: these sit inside a phx-change form.
+
+          The value rides the button's own `value` attribute, not phx-value-value:
+          LiveView merges the element's value *property* into the click payload,
+          and on a button without the attribute that property is "" — which then
+          wins over any phx-value-value, so the server saw every chip as empty.
+        --%>
         <button
           :for={{label, value} <- @options}
           type="button"
           aria-pressed={to_string(value == @value)}
-          phx-value-value={to_string(value)}
+          value={to_string(value)}
           class={[
             "inline-flex h-11 min-w-11 items-center justify-center rounded-control border px-3 text-sm",
             "transition active:translate-y-px",
