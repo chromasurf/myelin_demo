@@ -75,9 +75,12 @@ defmodule MyelinDemoWeb.DemoLive do
 
   # The settings form. Only the field that changed is written — writing the whole
   # form would turn every rendered default into configuration the moment one
-  # field is touched.
-  def handle_event("set_option", %{"_target" => [key]} = params, socket) do
-    {:noreply, write(socket, key, Map.get(params, key, ""))}
+  # field is touched. The "-custom" suffix marks the free field of an
+  # enum_or_text control; the option it writes is the one without the suffix.
+  def handle_event("set_option", %{"_target" => [target]} = params, socket) do
+    key = String.replace_suffix(target, "-custom", "")
+
+    {:noreply, write(socket, key, Map.get(params, target, ""))}
   end
 
   # A shortcut chip beside a field. Its value goes on the wire as a string
@@ -553,13 +556,35 @@ defmodule MyelinDemoWeb.DemoLive do
             </span>
           </div>
         </:item>
-        <:item label="foreign page">
+        <:item label="scroll page">
           <a
-            href="http://localhost:4001/"
+            href="/scroll"
             class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
           >
-            localhost:4001, not trusted
+            long divs to fling around
           </a>
+        </:item>
+        <:item label="foreign page">
+          <div class="flex flex-col">
+            <a
+              href="http://localhost:4001/"
+              class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
+            >
+              localhost:4001, not trusted
+            </a>
+            <a
+              href="https://nerves-project.org/"
+              class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
+            >
+              nerves-project.org, the real internet
+            </a>
+            <a
+              href="https://browserbench.org/"
+              class="inline-flex min-h-11 items-center text-fg underline underline-offset-2"
+            >
+              browserbench.org, how fast is this thing
+            </a>
+          </div>
         </:item>
       </.kv_list>
     </.lane>
@@ -583,6 +608,32 @@ defmodule MyelinDemoWeb.DemoLive do
         value={ScriptOptions.current(@option, @set)}
         options={ScriptOptions.choices(@option)}
       />
+
+      <%!--
+        One of the named answers, or your own. The field cannot share the
+        radios' name — the browser would send both under one key and the
+        radios' value would lose to whichever sits later in the form — so it
+        carries a suffix that set_option strips again.
+      --%>
+      <.radio_group
+        :if={@option.kind == :enum_or_text}
+        label={@option.label}
+        name={@option.key}
+        value={ScriptOptions.current(@option, @set)}
+        options={ScriptOptions.choices(@option)}
+      >
+        <:custom
+          label={@option[:custom] || "custom"}
+          checked={ScriptOptions.custom?(@option, ScriptOptions.current(@option, @set))}
+        >
+          <.text_input
+            name={@option.key <> "-custom"}
+            value={custom_value(@option, @set)}
+            placeholder="/path/to.png"
+            phx-debounce="400"
+          />
+        </:custom>
+      </.radio_group>
 
       <.checkbox_field
         :if={@option.kind == :flag}
@@ -640,6 +691,14 @@ defmodule MyelinDemoWeb.DemoLive do
   # A list setting is typed as words and shown the same way round.
   defp display(value) when is_list(value), do: Enum.join(value, " ")
   defp display(value), do: value
+
+  # The custom field shows only a value the named answers do not cover — a
+  # picked answer in the field would read as two controls disagreeing.
+  defp custom_value(option, set) do
+    current = ScriptOptions.current(option, set)
+
+    if ScriptOptions.custom?(option, current), do: display(current)
+  end
 
   defp path_tail(dir) do
     dir |> Path.split() |> Enum.take(-2) |> Path.join()

@@ -143,6 +143,15 @@ defmodule MyelinDemo.ForeignPage do
     throwing. Events emitted while this page is open must not turn up in the
     harness's log.</p>
 
+    <h2>Further out</h2>
+
+    <p>This page is foreign but still served by the device. For a page that is
+    foreign in every sense — another origin, another network, someone else's
+    CSS — keep going:</p>
+
+    <p><a href="https://nerves-project.org/">nerves-project.org →</a><br>
+    <a href="https://browserbench.org/">browserbench.org →</a></p>
+
     <p><a href="http://localhost:4000/">← back to the harness on :4000</a></p>
 
     </body>

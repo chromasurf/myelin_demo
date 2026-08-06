@@ -21,3 +21,23 @@
 @import "tailwindcss/utilities.css" layer(utilities) prefix(myelin) source(none);
 
 @source "../js/myelin/**/*.{js,ts}";
+
+/* One visible beat on branding:refresh. The event otherwise only redraws the
+   clock text, and at anything but a minute's edge that looks like nothing
+   happened. Hand-written rather than a prefixed utility: the animation is the
+   script's own vocabulary, not part of Tailwind's. */
+@keyframes myelin-branding-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.myelin-branding-refreshed {
+  animation: myelin-branding-pop 400ms ease-out;
+}

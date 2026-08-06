@@ -186,12 +186,19 @@ defmodule MyelinDemoWeb.UI do
     <div class={["flex flex-col gap-1.5", @class]}>
       <span :if={@label} class="text-xs text-fg-muted">{@label}</span>
       <div class="flex flex-wrap gap-1.5" role="group" aria-label={@label}>
-        <%!-- type=button matters: these sit inside a phx-change form. --%>
+        <%!--
+          type=button matters: these sit inside a phx-change form.
+
+          The value rides the button's own `value` attribute, not phx-value-value:
+          LiveView merges the element's value *property* into the click payload,
+          and on a button without the attribute that property is "" — which then
+          wins over any phx-value-value, so the server saw every chip as empty.
+        --%>
         <button
           :for={{label, value} <- @options}
           type="button"
           aria-pressed={to_string(value == @value)}
-          phx-value-value={to_string(value)}
+          value={to_string(value)}
           class={[
             "inline-flex h-11 min-w-11 items-center justify-center rounded-control border px-3 text-sm",
             "transition active:translate-y-px",
@@ -271,6 +278,12 @@ defmodule MyelinDemoWeb.UI do
   attr :class, :string, default: nil
   attr :rest, :global, include: ~w(disabled form), doc: "goes on every radio"
 
+  slot :custom,
+    doc: "an extra answer whose value is typed rather than picked — holds the field" do
+    attr :label, :string
+    attr :checked, :boolean
+  end
+
   def radio_group(assigns) do
     ~H"""
     <div class={["flex flex-col gap-1.5", @class]}>
@@ -298,6 +311,27 @@ defmodule MyelinDemoWeb.UI do
           />
           <span class="min-w-0 truncate">{label}</span>
         </label>
+
+        <%!--
+          The custom row's radio carries no name on purpose: its state is not a
+          form value but a derivation — "the current value is one nobody picked
+          from the list" — so the server computes `checked` and the browser must
+          not treat it as part of the group. What the row *sends* is whatever
+          the field inside the slot sends. A div rather than a label, because
+          the slot brings its own label around the field.
+        --%>
+        <div
+          :for={custom <- @custom}
+          class={[
+            "flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm",
+            "border-t border-border",
+            "transition-colors has-[:checked]:bg-bg-subtle"
+          ]}
+        >
+          <input type="radio" checked={custom[:checked]} class="size-4 shrink-0" readonly />
+          <span class="shrink-0">{custom[:label] || "custom"}</span>
+          <span class="min-w-0 flex-1">{render_slot(custom)}</span>
+        </div>
       </div>
     </div>
     """

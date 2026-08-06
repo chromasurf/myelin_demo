@@ -30,15 +30,24 @@ defmodule MyelinDemo.KioskTest do
       end
     end
 
-    test "no --web-extensions-dir on the host, where the extension was not built" do
-      # The pointer must be absent rather than dangling: Myelin.browser_args/0
-      # returns [] when the .so is missing, and this is the assertion that the
-      # kiosk does not add one of its own.
-      refute Myelin.available?(),
-             "the extension exists on this host — run `rm -rf ../myelin/priv/webext` " <>
-               "after a target build, or this test is checking nothing"
+    test "--web-extensions-dir is there exactly when the extension was built" do
+      # Both directions, because the interesting claim is the correspondence: the
+      # pointer must never dangle (Myelin.browser_args/0 returns [] when the .so is
+      # missing, and the kiosk must not add one of its own), and it must be present
+      # when there is something to point at.
+      #
+      # This used to `refute Myelin.available?()` outright, which made a claim about
+      # the machine rather than about the code — and any host that has also done a
+      # target build has the .so sitting in ../myelin/priv/webext, so the test was
+      # red there for a reason that had nothing to do with the kiosk. Asserting the
+      # correspondence checks more, not less, and checks it everywhere.
+      pointer? = Enum.any?(Kiosk.cog_args(), &(&1 =~ "web-extensions-dir"))
 
-      refute Enum.any?(Kiosk.cog_args(), &(&1 =~ "web-extensions-dir"))
+      assert pointer? == Myelin.available?(),
+             if(Myelin.available?(),
+               do: "the extension is built but no --web-extensions-dir was passed",
+               else: "--web-extensions-dir was passed but the extension is not built"
+             )
     end
   end
 

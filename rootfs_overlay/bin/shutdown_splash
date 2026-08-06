@@ -1,0 +1,14 @@
+#!/bin/sh
+# Run by erlinit (run_on_exit) after the Erlang VM exits. Clearing the
+# framebuffer keeps stale pixels from lingering once Cog releases the DRM
+# master on the way down, and rebinding fbcon undoes show_splash's unbind so
+# a device that stops here has a console on the panel again.
+if [ -e /dev/fb0 ]; then
+  dd if=/dev/zero of=/dev/fb0 bs=4096 count=2048 2>/dev/null
+
+  for vtcon in /sys/class/vtconsole/vtcon*; do
+    if grep -q "frame buffer" "$vtcon/name" 2>/dev/null; then
+      echo 1 > "$vtcon/bind" 2>/dev/null
+    fi
+  done
+fi

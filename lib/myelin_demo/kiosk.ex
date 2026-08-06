@@ -222,6 +222,13 @@ defmodule MyelinDemo.Kiosk do
       "--platform-params=renderer=gles,rotation=#{rotation}",
       "--bg-color=#09090bff",
       "--enable-developer-extras=1",
+      # Web processes on this Cog/WPE pair can lose the FDO compositor
+      # handshake around cross-site navigations ("Failed to bind
+      # wl_compositor", preceded by a vc4 swiotlb dma-buf failure) — long
+      # pauses and frozen frames. Restarting the failed process recovers far
+      # faster than WebKit's default error page. The root cause lives in the
+      # system's GPU/FDO path, not here.
+      "--webprocess-failure=restart",
       url()
     ] ++ Myelin.browser_args()
   end
