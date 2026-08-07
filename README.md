@@ -161,6 +161,31 @@ one second: both must be ignored, because the origin is not trusted. That last
 one is the browser-side half of `test_untrusted_page_cannot_disable` in myelin's
 `test/c/test_config.c`.
 
+## The clock
+
+Three of the scripts show the time — `screensaver`, `statusbar` and `branding` —
+and all three read `new Date()` inside Cog. Two things have to be right for that to
+say what a wall clock says, and this project does both:
+
+**The system clock.** `MyelinDemo.Application.sync_clock_from_rtc/1` runs one
+`hwclock --hctosys --utc` before the supervision tree comes up, so a device that
+boots without a network still starts from the DM's battery-backed PCF8563W rather
+than from whenever the firmware was built. After that `nerves_time` takes over over
+NTP. Both keep the clock in **UTC** — that is the convention, not a bug.
+
+**The displayed zone.** `TZ` in `MyelinDemo.Kiosk.cog_env/0`, as a POSIX string
+(`CET-1CEST,M3.5.0,M10.5.0/3`) because the system image carries no tzdata and
+therefore has no `Europe/Berlin` to look up. Without it every clock on the panel is
+an hour or two slow, which is how this was found. For a device somewhere else:
+
+```elixir
+config :myelin_demo, timezone: "GMT0BST,M3.5.0/1,M10.5.0"
+```
+
+Note the RTC is only ever read, never written. If a device runs for months on NTP
+its RTC will drift, and the first minutes of the next network-less boot will show
+it until NTP catches up.
+
 ## Two things that will bite
 
 **The `.so` lands in myelin's source tree.** Mix symlinks
