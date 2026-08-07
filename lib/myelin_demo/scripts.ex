@@ -17,7 +17,7 @@ defmodule MyelinDemo.Scripts do
   # harness prevents it here.
   @exclusive [["navbar", "statusbar"]]
 
-  # The two myelin calls stable; the other six bundled ones say "Beta" in their
+  # The two myelin calls stable; the other seven bundled ones say "Beta" in their
   # own header.
   @stable ~w(keyboard screensaver)
 
@@ -210,7 +210,7 @@ defmodule MyelinDemo.Scripts do
     end
   end
 
-  # Two of the bundled scripts are stable; the other six say "Beta" in their own
+  # Two of the bundled scripts are stable; the other seven say "Beta" in their own
   # header. Anything from this app or from /data is ours, not myelin's, so it
   # gets its origin as the label instead.
   defp stability(id, :bundled) when id in @stable, do: :stable

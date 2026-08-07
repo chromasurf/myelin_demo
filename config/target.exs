@@ -109,5 +109,30 @@ config :myelin,
     # 30 rather than the 300 in myelin's example: nobody tests a screensaver
     # that takes five minutes to show up.
     "screensaver" => %{enabled: true, idle: 30},
-    "branding" => %{enabled: true, label: "myelin demo"}
+    "branding" => %{enabled: true, label: "myelin demo"},
+    "tap-to-top" => %{enabled: true},
+    # A real answer to "is there a connection", which navigator.onLine is not: on
+    # this stack it still reads true with the ethernet cable pulled, because a
+    # link going away is not something WebKit is told about. The probe is a HEAD
+    # request on an interval, and it has to leave the building — localhost would
+    # answer happily from a device with no network at all.
+    "offline-banner" => %{enabled: true, probe: "http://nerves-project.org/", every: 10},
+    # Off by default. The allowlist holds this app and nothing else, which is what
+    # makes it demonstrable: switch it on, type any other host into the address
+    # bar, and the block page comes up. An allowlist with a real site on it would
+    # look like the script was doing nothing.
+    "domain-block" => %{
+      enabled: false,
+      allowlist: ["localhost:4000", "127.0.0.1:4000"],
+      home: "http://localhost:4000/",
+      message: "This page is not part of the terminal."
+    },
+    # Off because navbar and statusbar both claim the top edge — run one.
+    #
+    # `home` is an absolute URL on purpose. The script's default is "/", which is
+    # right for a kiosk that never leaves its own app and wrong for this one: on
+    # a foreign page "/" is *that site's* front page, so the button that is meant
+    # to bring someone back would take them deeper into where they got lost.
+    "navbar" => %{enabled: false, home: "http://localhost:4000/"},
+    "statusbar" => %{enabled: false}
   }

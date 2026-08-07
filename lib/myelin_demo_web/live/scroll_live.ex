@@ -4,10 +4,14 @@ defmodule MyelinDemoWeb.ScrollLive do
 
   The harness itself never scrolls — its lanes do — so everything touch-feel
   claims about the *document* can only be felt somewhere the document actually
-  moves: rubber band at both ends, pull-to-refresh, the scroll pill, the
-  top-edge tap. The two boxes at the top are inner scrollers, for the
-  container-level rubber band. Numbered blocks rather than prose, so a flick's
-  distance is legible.
+  moves: rubber band at both ends, pull-to-refresh, the top-edge tap. The two
+  boxes at the top are inner scrollers, for the container-level rubber band —
+  watch their frames stay put while the content inside them travels. Numbered
+  blocks rather than prose, so a flick's distance is legible.
+
+  What to check while the branding badge is on: it must *not* move with the
+  bounce. Neither must a status bar. The only thing that rides the sheet is the
+  refresh ring, and it comes down under its own steam.
   """
   use Phoenix.LiveView
 
