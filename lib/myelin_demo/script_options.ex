@@ -67,7 +67,7 @@ defmodule MyelinDemo.ScriptOptions do
         key: "items",
         label: "items",
         kind: :text,
-        default: ["home", "reload", "url", "go"],
+        default: ["back", "forward", "home", "reload", "url", "go"],
         note: "order matters"
       },
       %{key: "home", label: "home", kind: :text, default: "/"},
@@ -126,27 +126,17 @@ defmodule MyelinDemo.ScriptOptions do
       },
       %{key: "every", label: "every", kind: :number, default: 15, unit: "s", quick: [5, 60]}
     ],
-    "touch-feel" => [
-      %{key: "rubber", label: "rubber band", kind: :flag, default: true},
-      %{key: "inner", label: "rubber in containers", kind: :flag, default: true},
-      %{key: "refresh", label: "pull to refresh", kind: :flag, default: true},
-      %{key: "back", label: "swipe back", kind: :flag, default: true},
-      %{key: "forward", label: "swipe forward", kind: :flag, default: true},
-      %{key: "peek", label: "page follows the swipe", kind: :flag, default: true},
-      %{key: "top", label: "tap top to scroll up", kind: :flag, default: true},
-      %{key: "indicator", label: "scroll indicator", kind: :flag, default: true}
-    ],
-    "kiosk-guard" => [
-      %{
-        key: "allow",
-        label: "allow",
-        kind: :text,
-        default: [],
-        note: "selection contextmenu cursor zoom drag"
-      }
+    "tap-to-top" => [
+      %{key: "zone", label: "tap strip", kind: :number, default: 24, unit: "px", quick: [16, 40]}
     ],
     "debug-overlay" => [
-      %{key: "open", label: "open", kind: :flag, default: false, note: "or three taps top-right"}
+      %{
+        key: "open",
+        label: "open",
+        kind: :flag,
+        default: false,
+        note: "or three taps bottom-left"
+      }
     ],
     "branding" => [
       %{key: "label", label: "label", kind: :text, default: "myelin"},

@@ -51,6 +51,60 @@ defmodule MyelinDemo.Kiosk do
   @touch_device_driver "Goodix-TS"
   @unused_connectors ["HDMI-A-1", "HDMI-A-2"]
 
+  # WebKit features, off the list `cog --features=help` prints on the device.
+  #
+  # WPE scrolls on its own thread, and the main thread is told the new position
+  # afterwards, by a scroll event. Measured on this panel: `window.scrollY` read
+  # inside a touch handler stayed at 0 through an entire gesture whose scroll events
+  # ran up to 2432. Anything that has to know where the page is *while* a finger is
+  # moving — an overscroll band, most of all — is therefore working from a number
+  # that is simply wrong, and no amount of care in the script fixes that.
+  #
+  # WebKit feature flags. `cog --features=help` lists them all on the device.
+  #
+  # **-ProcessSwapOnCrossSiteNavigation** — the one that is actually set, and it
+  # fixes a black screen. WebKit starts a fresh web process for every jump to a
+  # different site and keeps the old ones around; after a few hops through heavy
+  # pages there were six of them on this panel. The new process then fails to get
+  # a compositor handshake on the vc4, and the result is the worst kind of
+  # failure: the page loads, `location.href` and `visibilityState` both look
+  # perfectly healthy, and the display stays black. Reproduced by going to
+  # browserbench.org and back; a light page like nerves-project.org did not
+  # trigger it, which is what made it look random. With the swap off the count
+  # stays at one web process and the navigation paints.
+  #
+  # A kiosk gains nothing from per-site process isolation anyway: it is one
+  # trusted application that occasionally visits somewhere else.
+  #
+  # The rest of this note is about a flag deliberately *not* set, kept so nobody
+  # repeats the measurement:
+  #
+  # WPE scrolls the document on its own thread, and the main thread only learns
+  # the new position afterwards. `window.scrollY` read inside a touch handler is
+  # therefore stale — on this panel it reported 0 through an entire gesture whose
+  # scroll events ran to 6044. That is why an overscroll band cannot be drawn on
+  # the way *into* an edge: nothing in the page knows the edge has been reached
+  # until the finger is gone.
+  #
+  # `-AsyncFrameScrolling` fixes the reading exactly as intended (measured: 0…6044
+  # across 43 distinct values, frame times unchanged at 17 ms median) — and makes
+  # the display tear. Stripes across the screen while scrolling, and fixed
+  # elements lagging a frame behind. Verified by elimination: on with the flag,
+  # gone without it, independent of anything the scripts do.
+  #
+  # So the two cannot be had together on this hardware, and a readable scroll
+  # position is worth less than a display that does not tear. Overridable with
+  # `config :myelin_demo, webkit_features: "…"` for trying it again on other
+  # hardware, or when a WPE release changes the trade.
+  @webkit_features "-ProcessSwapOnCrossSiteNavigation"
+
+  # A POSIX TZ string rather than "Europe/Berlin", and that is not a style choice:
+  # the system image has no tzdata, so there is no /usr/share/zoneinfo for a name
+  # to be looked up in. This spelling carries the rules with it — CET is UTC+1,
+  # CEST starts on the last Sunday in March and ends on the last Sunday in October
+  # at 03:00 — and needs no database at all.
+  @timezone "CET-1CEST,M3.5.0,M10.5.0/3"
+
   # Named once because `cog_env/0` hands it to Cog and `inspector_port_free?/0`
   # asks whether Cog could still bind it — two places that have to agree.
   @inspector_port 9222
@@ -228,9 +282,15 @@ defmodule MyelinDemo.Kiosk do
       # pauses and frozen frames. Restarting the failed process recovers far
       # faster than WebKit's default error page. The root cause lives in the
       # system's GPU/FDO path, not here.
-      "--webprocess-failure=restart",
-      url()
-    ] ++ Myelin.browser_args()
+      "--webprocess-failure=restart"
+    ] ++ features() ++ [url()] ++ Myelin.browser_args()
+  end
+
+  defp features do
+    case Application.get_env(:myelin_demo, :webkit_features, @webkit_features) do
+      "" -> []
+      list -> ["--features=" <> list]
+    end
   end
 
   @doc """
@@ -241,12 +301,20 @@ defmodule MyelinDemo.Kiosk do
   Logger, so myelin's account of which manifests it found and which scripts it
   injected ends up in `RingLogger` where `RingLogger.next()` over SSH can read it.
   Both halves are needed — see `cog_spec/1` for what happens with only this one.
+
+  `TZ` is what makes the clocks right. Three of the scripts show the time —
+  `screensaver`, `statusbar` and this project's `branding` — and every one of them
+  reads `new Date()` inside this process. The system clock runs in UTC (nerves_time
+  keeps it there), so without this line a panel in Germany is two hours slow in
+  summer and one in winter, which is exactly how the problem showed up. Overridable
+  with `config :myelin_demo, timezone: "…"` for a device that stands elsewhere.
   """
   def cog_env do
     [
       {"XDG_RUNTIME_DIR", @runtime_dir},
       {"WEBKIT_INSPECTOR_HTTP_SERVER", "0.0.0.0:#{@inspector_port}"},
-      {"G_MESSAGES_DEBUG", "myelin"}
+      {"G_MESSAGES_DEBUG", "myelin"},
+      {"TZ", Application.get_env(:myelin_demo, :timezone, @timezone)}
     ] ++ Myelin.browser_env(extra: MyelinDemo.Scripts.extra_dirs())
   end
 

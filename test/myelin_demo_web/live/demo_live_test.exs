@@ -22,9 +22,9 @@ defmodule MyelinDemoWeb.DemoLiveTest do
 
     assert has_element?(view, "#lane-scripts")
 
-    # The eight bundled ones plus this project's own. Selectors rather than text,
+    # The bundled ones plus this project's own. Selectors rather than text,
     # because a label is a design decision and this is not a test of the design.
-    for id <- ~w(keyboard screensaver kiosk-guard statusbar navbar branding) do
+    for id <- ~w(keyboard screensaver tap-to-top statusbar navbar branding) do
       assert has_element?(view, "input[phx-value-id='#{id}']"),
              "no switch rendered for #{id}"
     end

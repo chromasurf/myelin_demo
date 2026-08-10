@@ -84,6 +84,36 @@ defmodule MyelinDemo.KioskTest do
       assert runtime_dir =~ "/run/"
     end
 
+    test "sets TZ, or every clock the scripts draw would be in UTC" do
+      {_key, tz} = List.keyfind(Kiosk.cog_env(), "TZ", 0)
+
+      # A POSIX TZ string, not a zoneinfo name: the system image has no tzdata, so
+      # "Europe/Berlin" would silently resolve to UTC and the panel would be an
+      # hour or two slow with nothing in the logs to say why. The string does
+      # contain a slash — `M10.5.0/3` is the hour the changeover happens — so what
+      # is ruled out is a leading `Region/`, not a slash as such.
+      refute tz =~ ~r{^[A-Za-z_]+/}, "TZ must not be a zoneinfo name — the image has no tzdata"
+      assert tz =~ ~r/^[A-Z]{3,}[-+]?\d/
+    end
+
+    test "the timezone is configurable, for a device that does not stand here" do
+      # Deleted rather than put back as nil when there was nothing: the key would
+      # exist with a nil value, `get_env/3` would hand that back instead of the
+      # default, and the test above would see no TZ at all.
+      original = Application.fetch_env(:myelin_demo, :timezone)
+
+      on_exit(fn ->
+        case original do
+          {:ok, value} -> Application.put_env(:myelin_demo, :timezone, value)
+          :error -> Application.delete_env(:myelin_demo, :timezone)
+        end
+      end)
+
+      Application.put_env(:myelin_demo, :timezone, "GMT0BST,M3.5.0/1,M10.5.0")
+
+      assert {_key, "GMT0BST,M3.5.0/1,M10.5.0"} = List.keyfind(Kiosk.cog_env(), "TZ", 0)
+    end
+
     test "MYELIN_CONFIG carries the configured scripts as JSON" do
       {_key, json} = List.keyfind(Kiosk.cog_env(), "MYELIN_CONFIG", 0)
       config = :json.decode(json)

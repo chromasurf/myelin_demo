@@ -27,6 +27,7 @@ defmodule MyelinDemo.Application do
     with {:ok, pid} <-
            Supervisor.start_link(children, strategy: :one_for_one, name: MyelinDemo.Supervisor) do
       validate_firmware(@target)
+      sync_clock_from_rtc(@target)
       {:ok, pid}
     end
   end
@@ -84,6 +85,15 @@ defmodule MyelinDemo.Application do
       end
     end
 
+    :ok
+  end
+
+  # System clock from the RTC. In a task, and after the tree is up: hwclock hung
+  # here once and took the whole boot with it.
+  def sync_clock_from_rtc(:host), do: :ok
+
+  def sync_clock_from_rtc(_target) do
+    Task.start(fn -> :os.cmd(~c"hwclock -s") end)
     :ok
   end
 
