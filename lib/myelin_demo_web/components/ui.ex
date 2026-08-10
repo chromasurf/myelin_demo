@@ -3,12 +3,6 @@ defmodule MyelinDemoWeb.UI do
 
   ## ─── Buttons ──────────────────────────────────────────────────────────
 
-  @doc """
-  A button.
-
-  `:primary` is ink on white and is what a real action looks like here. The kit's
-  accent variants exist but this page does not use them — an orange button for
-  "restart cog" is decoration, not emphasis. """ attr :type, :string, default: "button" attr :variant, :atom, default: :secondary, values: [:primary, :secondary, :ghost, :danger]
   attr :class, :string, default: nil
   attr :rest, :global, include: ~w(disabled form name value href)
   slot :inner_block, required: true
