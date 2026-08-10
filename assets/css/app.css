@@ -1,22 +1,3 @@
-/* myelin demo — tokens
- *
- * Based on chromasurf/design (chromasurf_ui/assets/css/app.css). Three
- * deliberate departures, all for the same reason: this is a tool that runs on a
- * panel in a workshop, not a product page.
- *
- *   1. No web fonts. The workbench loads Inter, Manrope and JetBrains Mono from
- *      a CDN; a kiosk has no network, and Inter in particular is the single most
- *      recognisable marker of a generated interface. System stacks instead — SF
- *      on the Mac, Liberation on the panel.
- *
- *   2. Mono is for machine text only — paths, payloads, event names. Not for
- *      labels, titles or buttons. UI in mono reads as terminal output rather
- *      than as something you operate.
- *
- *   3. Hit targets are 44 px (see components/ui.ex). The type scale, spacing
- *      and radii are unchanged.
- */
-
 @import "tailwindcss" source(none);
 @source "../css";
 @source "../js/app.js";

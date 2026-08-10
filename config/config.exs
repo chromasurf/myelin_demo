@@ -1,7 +1,5 @@
 import Config
 
-# The kiosk browser is pointed here, so the port is load-bearing in two more
-# places: `trusted_origins` below and the URL in `MyelinDemo.Kiosk`.
 config :myelin_demo,
   url: "http://localhost:4000/",
   foreign_port: 4001
@@ -13,9 +11,6 @@ config :myelin_demo, MyelinDemoWeb.Endpoint,
   pubsub_server: MyelinDemo.PubSub,
   live_view: [signing_salt: "myelin-demo"]
 
-# Two esbuild profiles, and the difference between them is the point of this
-# project. The page is bundled the way `phx.new` does it; the myelin script is
-# bundled the way myelin's README says to.
 config :esbuild,
   version: "0.25.0",
   myelin_demo: [
@@ -24,13 +19,6 @@ config :esbuild,
     env: %{"NODE_PATH" => Path.expand("../deps", __DIR__)}
   ],
   branding: [
-    # --format=iife and deliberately no --global-name: the injector evaluates
-    # each file as a plain script, so top-level import/export cannot work, and
-    # --global-name would write to window — where the visited page could see it.
-    #
-    # No NODE_PATH either: a myelin script has no node_modules to reach into.
-    # `ctx` is the wrapper's parameter, not a global, so esbuild leaves the free
-    # reference alone.
     args: ~w(
       js/myelin/branding/branding.ts --bundle --format=iife --target=es2020
       --outfile=../priv/myelin/branding/build/branding.js
@@ -54,14 +42,6 @@ config :tailwind,
 
 config :phoenix, :json_library, Jason
 
-# Note there is no `config :logger, backends:` here. Elixir 1.20 moved backends
-# out of core, so setting it without the :logger_backends dependency is silently
-# ignored — the host keeps the default console handler, and target.exs pulls in
-# RingLogger for the device.
-
-# Two files, not one per target: Mix.target/0 is the target's own name
-# (:reterminal_dm_cm4), so interpolating it would look for a config file named
-# after the board.
 if Mix.target() == :host do
   import_config "host.exs"
 else

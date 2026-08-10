@@ -1,14 +1,4 @@
 defmodule MyelinDemo.ScriptOptions do
-  @moduledoc """
-  What each script can be told, hard-coded from what the scripts read today.
-
-  `kind` picks the control: `:enum` is a radio group, `:flag` a checkbox,
-  `:number` and `:text` are fields. The *type* of `default` picks what is
-  written back — an integer
-  default is written as an integer, a list default is split into words and
-  written as a list, because that is how `ctx.config` reads it.
-  """
-
   @options %{
     "keyboard" => [
       %{key: "layout", label: "layout", kind: :enum, default: "en", values: ~w(en de)},

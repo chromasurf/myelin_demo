@@ -2,12 +2,6 @@ defmodule MyelinDemo.EventLog do
   @moduledoc """
   A ring buffer of the `myelin:*` events scripts have pushed, kept outside the
   LiveView process.
-
-  The reason it is not simply an assign: switching a script on restarts Cog, Cog
-  reloads the page, and the LiveView process that held the log is gone. A log
-  that empties itself every time you change something is no use to a harness
-  whose whole job is changing things. Living here, it survives the reconnect and
-  even records what arrived while the browser was restarting.
   """
   use GenServer
 
@@ -71,9 +65,6 @@ defmodule MyelinDemo.EventLog do
     {:reply, :ok, %{state | entries: []}}
   end
 
-  # `ctx.emit` pushes through liveSocket.js().push, which wraps the payload in
-  # %{"value" => …}. Unwrapping it here keeps the display showing what the script
-  # actually passed rather than the transport's envelope.
   defp unwrap(nil), do: %{}
 
   defp unwrap(%{"value" => value} = params) when is_map(value) do

@@ -1,25 +1,4 @@
 defmodule MyelinDemoWeb.UI do
-  @moduledoc """
-  The components this firmware uses.
-
-  Derived from the Chromasurf UI kit (`chromasurf/design`), with the parts left
-  out that make an interface look generated rather than built: a coloured badge
-  on every row, an icon standing in for every heading, a caps label over every
-  section, a subtitle explaining what the control above it obviously does.
-
-  What remains follows two rules.
-
-  **Colour means something or it is grey.** Status colours stay, because a failed
-  thing being red is information. Everything else — buttons, markers, list state
-  — is neutral.
-
-  **Nothing is mono unless it is machine text.** Paths, payloads and event names
-  are mono; labels, titles and buttons are not. UI set in mono reads as terminal
-  output rather than as something you operate.
-
-  Sizes are for touch: 44 px is the floor for anything you press, and the switch
-  row is taller because it carries two lines.
-  """
   use Phoenix.Component
 
   ## ─── Buttons ──────────────────────────────────────────────────────────
@@ -29,10 +8,7 @@ defmodule MyelinDemoWeb.UI do
 
   `:primary` is ink on white and is what a real action looks like here. The kit's
   accent variants exist but this page does not use them — an orange button for
-  "restart cog" is decoration, not emphasis.
-  """
-  attr :type, :string, default: "button"
-  attr :variant, :atom, default: :secondary, values: [:primary, :secondary, :ghost, :danger]
+  "restart cog" is decoration, not emphasis. """ attr :type, :string, default: "button" attr :variant, :atom, default: :secondary, values: [:primary, :secondary, :ghost, :danger]
   attr :class, :string, default: nil
   attr :rest, :global, include: ~w(disabled form name value href)
   slot :inner_block, required: true
