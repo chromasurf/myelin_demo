@@ -28,6 +28,9 @@ erl_crash.dump
 .DS_Store
 ._*
 
+# Editor and agent settings that belong to a machine, not to the repository.
+/.claude/settings.local.json
+
 # Only ever installed for an optional `npx tsc --noEmit` over the script sources;
 # the firmware build never needs node.
 /assets/node_modules/
