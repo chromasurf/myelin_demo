@@ -10,9 +10,16 @@ switched on and a page to poke at them from.
 
 ## What it shows
 
+![The page on the panel: the scripts lane, the event log and the playground](docs/screenshots/harness.png)
+
 - **The bundled scripts in use.** `keyboard`, `screensaver`, `navbar`,
   `offline-banner` and `tap-to-top` are on; `domain-block` and `statusbar` are
   off and can be switched from IEx. What is enabled lives in `config/target.exs`.
+
+  ![The onscreen keyboard up over a field, with what LiveView received below it](docs/screenshots/keyboard.png)
+
+  ![The screensaver over the page, with the clock and the logo](docs/screenshots/screensaver.png)
+
 - **A script built with the asset pipeline.** `branding` is TypeScript plus
   Tailwind v4, compiled by esbuild into `priv/myelin/branding/build/` — the
   layout myelin's README prescribes for a script that needs a build step.
@@ -22,6 +29,9 @@ switched on and a page to poke at them from.
   neither may happen. It also defines its own `.flex` and `.p-4` to show that the
   injected CSS is prefixed, and carries unclassed headings to show that Tailwind's
   preflight is not in there.
+
+  ![The untrusted page on port 4001, with browser-default headings and its own .flex and .p-4](docs/screenshots/foreign.png)
+
 - **A scroll playground** on `/scroll`, for judging touch physics on the panel.
 
 ## Requirements
