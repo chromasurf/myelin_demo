@@ -61,13 +61,13 @@ config :myelin,
     "screensaver" => %{enabled: true, idle: 30},
     "branding" => %{enabled: true, label: "myelin demo"},
     "tap-to-top" => %{enabled: true},
-    "offline-banner" => %{enabled: true, probe: "http://nerves-project.org/", every: 10},
+    "offline-banner" => %{enabled: true},
     "domain-block" => %{
       enabled: false,
       allowlist: ["localhost:4000", "127.0.0.1:4000"],
       home: "http://localhost:4000/",
       message: "This page is not part of the terminal."
     },
-    "navbar" => %{enabled: false, home: "http://localhost:4000/"},
+    "navbar" => %{enabled: true, home: "http://localhost:4000/"},
     "statusbar" => %{enabled: false}
   }

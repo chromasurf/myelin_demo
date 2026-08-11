@@ -4,11 +4,13 @@
 # ships in the reterminal_dm_cm4 system image; Cog takes the display over as
 # DRM master once the kiosk is up, which is what ends the splash.
 #
-# The cmdline puts the console on tty3 with loglevel=7, so fbcon keeps
-# painting kernel messages over anything fbv draws. Unbinding fbcon from the
-# framebuffer console is what makes the splash stick: after it, nothing but
-# fbv (and later Cog) touches the panel. The serial console on ttyS0 is
-# unaffected — that is where the logs are meant to be read anyway.
+# Unbinding fbcon from the framebuffer console is what makes the splash stick:
+# after it, nothing but fbv (and later Cog) touches the panel. Before
+# reterminal_dm_cm4 v1.2.7 this was load-bearing — the cmdline put the kernel
+# console on tty3, so fbcon painted every boot message over anything fbv drew.
+# That cmdline entry is gone now, but fbcon still owns the framebuffer and
+# would blank or scroll over the splash, so the unbind stays. The serial
+# console on ttyS0 is unaffected — that is where the logs are meant to be read.
 #
 # Backgrounded and exiting 0 immediately: erlinit waits for pre_run_exec, and
 # the boot must not stall behind a framebuffer that never appears.
