@@ -1,6 +1,5 @@
 defmodule MyelinDemo.Scripts do
   @exclusive [["navbar", "statusbar"]]
-  @stable ~w(keyboard screensaver)
 
   @doc """
   Every script on the search path, as `%{id:, name:, description:, dir:, from:}`.
@@ -139,18 +138,13 @@ defmodule MyelinDemo.Scripts do
           name: Map.get(manifest, "name", id),
           description: Map.get(manifest, "description", ""),
           dir: path,
-          from: origin(dir),
-          stability: stability(id, origin(dir))
+          from: origin(dir)
         }
       ]
     else
       _error -> []
     end
   end
-
-  defp stability(id, :bundled) when id in @stable, do: :stable
-  defp stability(_id, :bundled), do: :beta
-  defp stability(_id, origin), do: origin
 
   defp decode(body) do
     {:ok, :json.decode(body)}
@@ -166,13 +160,14 @@ defmodule MyelinDemo.Scripts do
     end
   end
 
+  # What ships first, then what this app brought, then what was copied onto the
+  # device — which is the order someone reading the list is looking for.
   defp sort_key(%{id: id, from: from}) do
     rank =
-      cond do
-        id in @stable -> 0
-        from == :app -> 1
-        from == :data -> 2
-        true -> 3
+      case from do
+        :bundled -> 0
+        :app -> 1
+        :data -> 2
       end
 
     {rank, id}

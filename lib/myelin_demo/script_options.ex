@@ -174,17 +174,6 @@ defmodule MyelinDemo.ScriptOptions do
       %{key: "corner", label: "corner", kind: :number, default: 80, unit: "px"},
       %{key: "within", label: "within", kind: :number, default: 2, unit: "s"}
     ],
-    "probe-field" => [
-      %{key: "top", label: "top", kind: :text, default: "180px"},
-      %{key: "right", label: "right", kind: :text, default: "40px"},
-      %{
-        key: "left",
-        label: "left",
-        kind: :text,
-        default: "",
-        note: "set this and right is ignored"
-      }
-    ],
     "statusbar-liveview" => [
       %{key: "url", label: "url", kind: :text, default: "http://localhost:4000/statusbar"},
       %{key: "assets", label: "assets", kind: :text, default: "", note: "LiveView client bundle"},

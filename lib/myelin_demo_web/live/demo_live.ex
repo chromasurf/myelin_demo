@@ -302,22 +302,20 @@ defmodule MyelinDemoWeb.DemoLive do
     """
   end
 
-  # Where the unapplied changes are matters more than the stability of a script
-  # you are in the middle of changing.
+  # Where the unapplied changes are matters more than where a script you are in the
+  # middle of changing came from.
   defp row_note(script, waiting) do
     if Enum.any?(waiting, fn {id, _key} -> id == script.id end) do
       "changed"
     else
-      stability_note(script.stability)
+      origin_note(script.from)
     end
   end
 
-  # "stable" is the default and needs no saying; the other three are worth a word.
-  defp stability_note(:stable), do: nil
-  defp stability_note(:beta), do: "beta"
-  defp stability_note(:app), do: "this app"
-  defp stability_note(:data), do: "/data"
-  defp stability_note(_other), do: nil
+  # Bundled is the default and needs no saying; the other two are worth a word.
+  defp origin_note(:app), do: "this app"
+  defp origin_note(:data), do: "/data"
+  defp origin_note(_other), do: nil
 
   defp waiting_note([_one]), do: "1 change waiting"
   defp waiting_note(waiting), do: "#{length(waiting)} changes waiting"
