@@ -1,5 +1,9 @@
 import Config
 
+# The secret below is the same one `config/target.exs` carries, and it is committed
+# on purpose: this is a public demo, so treat it as known to everyone. See the note
+# there before reusing any of this in a project of your own.
+
 if Mix.env() == :test do
   config :myelin_demo, MyelinDemoWeb.Endpoint,
     http: [ip: {127, 0, 0, 1}, port: 4002],

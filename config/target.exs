@@ -47,6 +47,15 @@ if keys == [],
 
 config :nerves_ssh, authorized_keys: Enum.map(keys, &File.read!/1)
 
+# Bound to 0.0.0.0 with check_origin disabled, because the panel's browser and
+# whoever is looking at the device from a desktop both have to reach it. That makes
+# this a demo rig on a trusted network, not a template for a deployed device.
+#
+# The secret below is committed on purpose and is therefore public: it is in a
+# public repository, so anyone can forge a session or LiveView token against a
+# device running this firmware. Tolerable here — the demo has no accounts, no
+# authentication and nothing worth reading. Do not copy it into anything real;
+# generate one with `mix phx.gen.secret` and keep it out of the repository.
 config :myelin_demo, MyelinDemoWeb.Endpoint,
   http: [ip: {0, 0, 0, 0}, port: 4000],
   secret_key_base: "AAmY29IqBhrKUZ7Rn0ck0ZfoU19hI/gNGvwCJk9ovyRhtQzBHhzvpBjJmO0MRuBu",
