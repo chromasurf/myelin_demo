@@ -8,7 +8,10 @@ defmodule MyelinDemo.Kiosk do
   not a matter of taste — each step is a precondition of the next.
 
   Adapted from `examples/kiosk_drm.ex` in the reterminal_dm_cm4 system, whose
-  moduledoc records the four facts that are impossible to guess:
+  moduledoc records the facts about this panel that are impossible to guess: that
+  it is portrait-native and only the `gles` renderer can rotate, that Cog takes
+  the first *connected* connector, that the touch axes need a libinput matrix Cog
+  does not apply, and that udev must have enumerated the input devices first.
   """
 
   use Supervisor
@@ -81,10 +84,8 @@ defmodule MyelinDemo.Kiosk do
   # Waits for the outgoing Cog to let go of the display and the inspector port.
   #
   # Polled rather than slept: the handover takes about half a second, but it is the
-  # *end* of it that matters, not an average. See `@cog_processes` for the
-  # measurement — and for why waiting on the wrong process is the same as not
-  # waiting at all. The timeout starts Cog anyway and says so; a late Cog beats a
-  # harness whose restart button hangs.
+  # *end* of it that matters, not an average. The timeout starts Cog anyway and says
+  # so; a late Cog beats a harness whose restart button hangs.
   defp await_cog_released(waited \\ 0)
 
   defp await_cog_released(waited) when waited >= @release_timeout do
@@ -101,7 +102,10 @@ defmodule MyelinDemo.Kiosk do
     end
   end
 
-  # All three of Cog's processes
+  # All three of Cog's processes, and all three on purpose: `bin/cog` is only the
+  # launcher, while the display and the inspector port are held by WPEWebProcess.
+  # Matching the launcher alone would report "released" while the process that
+  # actually has to let go is still running.
   @cog_processes ~r{bin/cog|WPENetworkProcess|WPEWebProcess}
 
   defp cog_running? do
@@ -185,8 +189,7 @@ defmodule MyelinDemo.Kiosk do
 
   # The DSI panel does not always come up by itself: after a warm reboot vc4 can
   # leave the DSI PHY in a state a fresh probe would have avoided. Rebinding the
-  # driver re-probes every display component, which is enough — see the fifth note
-  # in the moduledoc for why the obvious `modprobe -r vc4` is not.
+  # driver re-probes every display component, which is enough.
   #
   # Conditional, and that is the point. A rebind on a panel that is already up
   # costs a black screen for a moment and buys nothing, so the status is read

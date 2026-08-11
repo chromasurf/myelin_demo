@@ -84,7 +84,8 @@ defmodule MyelinDemo.Application do
   # weakest claim worth making that this build works, and one that cannot start
   # its own tree should be left to fall back to the slot that could.
   #
-  # Public for the same reason `children/1` is — see above.
+  # Public like `children/1`, so both can be called on their own rather than only
+  # through `start/2`.
   def validate_firmware(:host), do: :ok
 
   def validate_firmware(_target) do
