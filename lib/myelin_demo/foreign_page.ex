@@ -1,6 +1,6 @@
 defmodule MyelinDemo.ForeignPage do
   @moduledoc """
-  A page on a port myelin does not trust — the canary.
+  A page on a port myelin does not trust.
 
   Everything myelin promises about pages it does not control can only be checked
   somewhere it does not control, so this is deliberately not part of the Phoenix
@@ -70,7 +70,7 @@ defmodule MyelinDemo.ForeignPage do
     <meta name="myelin-screensaver-idle" content="1">
 
     <style>
-      /* Deliberately unlike Tailwind's meanings. If the script's CSS were
+      /* If the script's CSS were
          unprefixed, one of these would lose and the difference would show. */
       .flex { display: block; border-left: 3px solid #c00; padding-left: 8px; }
       .p-4  { padding: 40px; background: #ffe; }

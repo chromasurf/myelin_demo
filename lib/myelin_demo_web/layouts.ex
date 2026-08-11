@@ -1,14 +1,4 @@
 defmodule MyelinDemoWeb.Layouts do
-  @moduledoc """
-  The root layout, and the only one.
-
-  Two things here are load-bearing for what this project tests. The
-  `myelin-*` meta tags exercise the third and most specific layer of myelin's
-  configuration — they count because `http://localhost:4000` is in
-  `trusted_origins`, and the whole point of the foreign page on 4001 is that the
-  same tags there do nothing. And `app.js` assigns `window.liveSocket`, which is
-  what myelin's prelude pushes through.
-  """
   use Phoenix.Component
 
   use Phoenix.VerifiedRoutes,
@@ -26,11 +16,6 @@ defmodule MyelinDemoWeb.Layouts do
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
         <meta name="csrf-token" content={Phoenix.Controller.get_csrf_token()} />
-        <!--
-          A trusted page may configure a script. 30 seconds rather than the
-          device's own value, so the difference between the two layers is
-          visible on the status block below.
-        -->
         <meta name="myelin-screensaver-idle" content="30" />
         <title>myelin demo</title>
         <link rel="icon" href={~p"/favicon.svg"} type="image/svg+xml" />
@@ -39,12 +24,6 @@ defmodule MyelinDemoWeb.Layouts do
         </script>
       </head>
       <body class="h-full bg-bg text-fg antialiased">
-        <!--
-          Inline styles, and that is the point: when this warning is showing,
-          app.css is a 404 and every class on this page means nothing. A banner
-          styled with Tailwind would be invisible in exactly the situation it
-          exists for.
-        -->
         <div
           :if={!@assets_built?}
           style="background:#7f1d1d;color:#fff;padding:12px 16px;font:14px/1.5 ui-monospace,monospace"

@@ -1,33 +1,10 @@
 defmodule MyelinDemoWeb.DemoLive do
-  @moduledoc """
-  The harness. Three lanes, each aimed at one thing myelin claims to do.
-
-  `scripts` switches them on and opens what each can be told. The middle lane is
-  those settings while one is open and the event log otherwise — the receiving
-  end of `ctx.emit`. `playground` is where you provoke something: fields for a
-  keyboard to type into, buttons for the sending end of `push_event`, and what
-  the firmware really hands to Cog rather than what the configuration says.
-
-  Nothing here is decoration. Laid out for the panel it runs on — 1280x800 after
-  rotation, touched rather than clicked. The page itself never scrolls; the lanes
-  that can grow do.
-  """
   use Phoenix.LiveView
-
   import MyelinDemoWeb.UI
-
   alias MyelinDemo.{EventLog, Kiosk, Scripts, ScriptOptions}
 
-  # Cog reloads the page when it restarts, so the update announcing the change
-  # has to be on the wire before the restart begins.
   @restart_delay 200
 
-  # Every event the scripts on the path listen for, as `{name, anyone_listening?}`
-  # — rather than a list kept by hand, so a script dropped into /data/myelin
-  # brings its own buttons and one that is not installed leaves none behind.
-  #
-  # Live only while a script that listens is switched on. Two do listen for
-  # screensaver:show, so the button stays live while either of them is.
   defp pushable(scripts) do
     scripts
     |> Enum.flat_map(fn script ->
@@ -206,30 +183,12 @@ defmodule MyelinDemoWeb.DemoLive do
   def render(assigns) do
     ~H"""
     <div class="flex h-screen flex-col overflow-hidden">
-      <%!--
-        `pr-24` rather than `px-4`, and it is the debug-overlay script that decides
-        that. It toggles on three taps inside an 80×80 box in the top-right corner
-        (CORNER_PX in priv/scripts/debug-overlay/debug-overlay.js), and this header
-        is 56px tall — so a button flush to the right edge sits inside that box, and
-        restarting Cog three times in a row opens the overlay instead. 96px of
-        padding keeps the button clear of it and leaves the corner to the script.
-
-        Which is the right way round for this page: the whole point of the harness
-        is that every bundled script can be switched on, so the harness is the one
-        that has to stay out of their way.
-      --%>
       <header class="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg-raised pl-4 pr-24">
         <div class="flex items-baseline gap-3">
           <h1 class="text-base font-semibold">myelin demo</h1>
           <span class="text-sm text-fg-muted">reterminal dm</span>
         </div>
 
-        <%!--
-          Settings are read once, when the web process starts, so a change is not
-          live until Cog is restarted. One apply point rather than a restart per
-          keystroke — the sentence carries the news, the variant the emphasis.
-          Never disabled: restarting by hand is a legitimate move on a panel.
-        --%>
         <div class="flex items-center gap-3">
           <span :if={@waiting != []} id="waiting-changes" class="text-sm text-fg-muted">
             {waiting_note(@waiting)}
@@ -246,10 +205,6 @@ defmodule MyelinDemoWeb.DemoLive do
         </div>
       </header>
 
-      <%!--
-        One sentence, in the place it applies to: the whole page. Not a dashed
-        box with a caps heading — that is a decoration pretending to be a warning.
-      --%>
       <p
         :if={!Myelin.available?()}
         id="no-extension"
@@ -261,11 +216,6 @@ defmodule MyelinDemoWeb.DemoLive do
         configuration it will be handed.
       </p>
 
-      <%!--
-        The settings take the middle lane while one is open, so they sit against
-        the list they belong to. The playground keeps the right lane in both
-        states — it belongs to the firmware, not to the script under the finger.
-      --%>
       <div class="grid min-h-0 flex-1 grid-cols-[320px_1fr_380px] gap-3 p-3">
         <.scripts_lane
           scripts={@scripts}
@@ -307,14 +257,6 @@ defmodule MyelinDemoWeb.DemoLive do
         phx-value-id={script.id}
       >
         <:trailing>
-          <%!--
-            phx-value-script, not phx-value-id: the checkbox in the same row
-            already carries that one, and a selector matching both controls is a
-            trap for anything driving the page.
-
-            A small badge, but the button around it is the full height of the
-            row — the thing you see is quiet, the thing you hit is not.
-          --%>
           <button
             type="button"
             phx-click="select_script"
@@ -335,15 +277,6 @@ defmodule MyelinDemoWeb.DemoLive do
               )
             ]}>
               settings
-              <%!--
-              Drawn rather than typed: the kiosk font stack has no chevron, so a ›
-              in the markup is a box on the panel — the same reason navbar draws
-              its own icons.
-
-              It points down while closed and to the right while open, because
-              that is where the settings are — the lane beside this one, not
-              underneath the row.
-            --%>
               <svg
                 viewBox="0 0 12 12"
                 aria-hidden="true"
@@ -369,22 +302,20 @@ defmodule MyelinDemoWeb.DemoLive do
     """
   end
 
-  # Where the unapplied changes are matters more than the stability of a script
-  # you are in the middle of changing.
+  # Where the unapplied changes are matters more than where a script you are in the
+  # middle of changing came from.
   defp row_note(script, waiting) do
     if Enum.any?(waiting, fn {id, _key} -> id == script.id end) do
       "changed"
     else
-      stability_note(script.stability)
+      origin_note(script.from)
     end
   end
 
-  # "stable" is the default and needs no saying; the other three are worth a word.
-  defp stability_note(:stable), do: nil
-  defp stability_note(:beta), do: "beta"
-  defp stability_note(:app), do: "this app"
-  defp stability_note(:data), do: "/data"
-  defp stability_note(_other), do: nil
+  # Bundled is the default and needs no saying; the other two are worth a word.
+  defp origin_note(:app), do: "this app"
+  defp origin_note(:data), do: "/data"
+  defp origin_note(_other), do: nil
 
   defp waiting_note([_one]), do: "1 change waiting"
   defp waiting_note(waiting), do: "#{length(waiting)} changes waiting"
@@ -442,19 +373,6 @@ defmodule MyelinDemoWeb.DemoLive do
 
       <p class="text-sm text-fg-muted">{@script.description}</p>
 
-      <%!--
-        The id carries the script, or LiveView patches the form of the one before
-        it instead of replacing it, and stale values stay on screen.
-
-        Two columns: at this width a stack of single fields is a long scroll for
-        six settings, and every one of them is short.
-
-        Columns rather than a grid, because these are no longer all one height. A
-        grid aligns rows, so a four-answer radio group beside a single field
-        leaves a hole the height of three answers next to it — and the hole reads
-        as a missing setting. Columns pack instead of align, and each setting asks
-        not to be broken across the two.
-      --%>
       <form
         :if={@options != []}
         id={"settings-" <> @script.id}
@@ -464,12 +382,6 @@ defmodule MyelinDemoWeb.DemoLive do
         <.option_row :for={option <- @options} option={option} set={Map.get(@set, option.key)} />
       </form>
 
-      <%!--
-        Nothing to offer, and the two reasons differ. A script this build knows
-        that reads no configuration is not the same as one copied onto the device
-        that this build has never heard of — for the second, what it will be
-        handed is still worth showing.
-      --%>
       <.empty_state :if={@options == [] and ScriptOptions.known?(@script.id)}>
         Nothing to set. This one reads no configuration.
       </.empty_state>
@@ -515,17 +427,7 @@ defmodule MyelinDemoWeb.DemoLive do
         </p>
       </div>
 
-      <%!--
-        The sending end of the bridge, beside the fields rather than under the
-        log: both are things you do to a script from here. What comes back lands
-        in the log on its own.
-      --%>
       <div class="flex flex-wrap gap-2">
-        <%!--
-          Muted while nothing is listening. The kit's disabled state already says
-          it, and a push into a page where the script is not running would look
-          like the script ignoring it.
-        --%>
         <.button
           :for={{event, live} <- @pushable}
           phx-click="push"
@@ -546,10 +448,6 @@ defmodule MyelinDemoWeb.DemoLive do
           </span>
         </:item>
         <:item label="search path">
-          <%!--
-          Tail only. The release prefix is 80 characters that say nothing, and
-          what matters — which directory wins — is at the end.
-        --%>
           <div class="flex flex-col gap-0.5 font-mono text-xs">
             <span :for={{dir, index} <- Enum.with_index(@path)} title={dir} class="truncate">
               <span class="text-fg-muted">{index}</span> {path_tail(dir)}
@@ -597,10 +495,6 @@ defmodule MyelinDemoWeb.DemoLive do
   defp option_row(assigns) do
     ~H"""
     <div class="mb-4 space-y-1.5 break-inside-avoid">
-      <%!--
-        Both are plain inputs inside the form, so they take the same phx-change
-        as the fields do and need no click of their own.
-      --%>
       <.radio_group
         :if={@option.kind == :enum}
         label={@option.label}
@@ -609,12 +503,6 @@ defmodule MyelinDemoWeb.DemoLive do
         options={ScriptOptions.choices(@option)}
       />
 
-      <%!--
-        One of the named answers, or your own. The field cannot share the
-        radios' name — the browser would send both under one key and the
-        radios' value would lose to whichever sits later in the form — so it
-        carries a suffix that set_option strips again.
-      --%>
       <.radio_group
         :if={@option.kind == :enum_or_text}
         label={@option.label}
@@ -642,13 +530,6 @@ defmodule MyelinDemoWeb.DemoLive do
         checked={ScriptOptions.current(@option, @set) == true}
       />
 
-      <%!--
-        A field shows only what was set, with the default as its placeholder —
-        that is what makes "chosen" and "default" tell apart without a badge.
-        Debounced rather than applied on Enter: the onscreen keyboard writes
-        through the native value setter and fires input, but a synthesised Enter
-        submits no form.
-      --%>
       <.text_input
         :if={@option.kind == :number}
         type="number"

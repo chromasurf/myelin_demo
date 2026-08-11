@@ -1,16 +1,4 @@
 defmodule MyelinDemo do
-  @moduledoc """
-  Convenience for an IEx session on the device.
-
-  Everything here is a shortcut to something readable elsewhere — the point is
-  having it at hand over SSH while looking at a panel.
-  """
-
-  @doc """
-  What the firmware handed to Cog, and whether the extension is there at all.
-
-      iex> MyelinDemo.status()
-  """
   def status do
     %{
       available?: Myelin.available?(),

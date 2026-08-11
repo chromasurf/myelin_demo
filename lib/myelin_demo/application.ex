@@ -4,23 +4,16 @@ defmodule MyelinDemo.Application do
 
   require Logger
 
-  # Resolved at compile time: Mix is not around inside a release.
   @target Mix.target()
 
   @impl true
   def start(_type, _args) do
-    # Before the tree, so that whatever a child logs on the way up is already being
-    # kept rather than only printed.
     add_ring_logger(@target)
 
     children =
       [
         {Phoenix.PubSub, name: MyelinDemo.PubSub},
         MyelinDemo.EventLog,
-        # The endpoint comes before the kiosk on purpose. Bandit binds its socket
-        # while starting, so by the time Cog is launched port 4000 is already
-        # accepting — Cog has no retry of its own and would otherwise show its
-        # own error page and stay on it.
         MyelinDemoWeb.Endpoint
       ] ++ foreign_page() ++ children(@target)
 
@@ -38,8 +31,6 @@ defmodule MyelinDemo.Application do
     :ok
   end
 
-  # Tied to the same switch as the endpoint's, so `MIX_ENV=test` does not try to
-  # bind 4001 while a test run is in progress.
   defp foreign_page do
     if Application.get_env(:myelin_demo, MyelinDemoWeb.Endpoint)[:server] do
       [MyelinDemo.ForeignPage]
@@ -48,31 +39,12 @@ defmodule MyelinDemo.Application do
     end
   end
 
-  # Public, not private, and that is load-bearing: with `defp` the compiler sees
-  # @target resolved to one value and warns that the other clause is unreachable,
-  # which `--warnings-as-errors` then turns into a failed build.
   def children(:host), do: []
   def children(_target), do: [MyelinDemo.Kiosk]
 
-  @doc """
-  Attach RingLogger, which no amount of configuration will do on its own.
-
-  `config :logger, backends: [RingLogger]` was how this worked until Elixir 1.15,
-  and it is what RingLogger's own README still shows. Elixir 1.20 moved backends
-  out of core into `:logger_backends`, and that library does not read the key —
-  its supervisor starts with an empty child list and `LoggerBackends.add/1` is the
-  only way in. So the configuration line looked right, changed nothing, and
-  `RingLogger.next()` over SSH returned an empty list on a device that was logging
-  the whole time.
-
-  Public for the same reason `children/1` is.
-  """
   def add_ring_logger(:host), do: :ok
 
   def add_ring_logger(_target) do
-    # apply/3 against named values for the same reason `validate_firmware/1` does
-    # it: both are target-only dependencies, and a remote call would warn on every
-    # host compile.
     backends = LoggerBackends
     ring_logger = RingLogger
 
