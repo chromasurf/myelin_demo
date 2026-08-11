@@ -42,7 +42,7 @@ defmodule MyelinDemo.MixProject do
 
   defp deps do
     [
-      {:myelin, github: "chromasurf/myelin"},
+      {:myelin, github: "chromasurf/myelin", tag: "v0.1.0"},
       {:phoenix, "~> 1.8"},
       {:phoenix_live_view, "~> 1.2"},
       {:phoenix_html, "~> 4.3"},
@@ -62,9 +62,11 @@ defmodule MyelinDemo.MixProject do
       {:muontrap, "~> 1.8", targets: @all_targets},
       {:nerves_runtime, "~> 0.13", targets: @all_targets},
       {:nerves_pack, "~> 0.7", targets: @all_targets},
+      # {:reterminal_dm_cm4,
+      #  path: "../../systems/reterminal_dm_cm4", runtime: false, targets: :reterminal_dm_cm4}
       {:reterminal_dm_cm4,
        github: "chromasurf/reterminal_dm_cm4",
-       tag: "v1.2.6",
+       tag: "v1.2.7",
        runtime: false,
        targets: :reterminal_dm_cm4}
     ]
