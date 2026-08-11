@@ -8,14 +8,14 @@
 @custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
 @custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
 
-/* LiveView wrapper divs für Layout transparent machen */
+/* Make LiveView's wrapper divs transparent to layout. */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Liberation Sans", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "Liberation Mono", monospace;
 
-  /* Type-Scale (Formrausch sans: 14/18/24/36/48/60). */
+  /* Type scale: 14/18/24/36/48/60. */
   --text-2xs: 0.6875rem;  /* 11 px */
   --text-2xs--line-height: 1.45;
   --text-xs: 0.75rem;     /* 12 px */

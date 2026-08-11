@@ -49,7 +49,6 @@ defmodule MyelinDemo.MixProject do
       {:bandit, "~> 1.12"},
       {:jason, "~> 1.4"},
       {:plug, "~> 1.16"},
-      {:lazy_html, ">= 0.1.0", only: :test},
       {:esbuild, "~> 0.10", runtime: false},
       {:tailwind, "~> 0.5", runtime: false},
 
@@ -62,6 +61,8 @@ defmodule MyelinDemo.MixProject do
       {:muontrap, "~> 1.8", targets: @all_targets},
       {:nerves_runtime, "~> 0.13", targets: @all_targets},
       {:nerves_pack, "~> 0.7", targets: @all_targets},
+      # Swap in the path dependency to build against an unreleased system while
+      # working inside the chromasurf monorepo.
       # {:reterminal_dm_cm4,
       #  path: "../../systems/reterminal_dm_cm4", runtime: false, targets: :reterminal_dm_cm4}
       {:reterminal_dm_cm4,
