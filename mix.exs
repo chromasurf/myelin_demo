@@ -42,7 +42,7 @@ defmodule MyelinDemo.MixProject do
 
   defp deps do
     [
-      {:myelin, github: "chromasurf/myelin", tag: "v0.1.0"},
+      {:myelin, "~> 0.1.2"},
       {:phoenix, "~> 1.8"},
       {:phoenix_live_view, "~> 1.2"},
       {:phoenix_html, "~> 4.3"},
