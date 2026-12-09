@@ -1,4 +1,10 @@
+<p align="center">
+  <a href="https://www.chromasurf.com/open-source"><img src="assets/images/myelin-icon.svg" width="112" height="112" alt="myelin_demo"></a>
+</p>
+
 # myelin_demo
+
+Project site: [chromasurf.com/open-source](https://www.chromasurf.com/open-source)
 
 `myelin_demo` is a Nerves test firmware for [myelin](https://github.com/chromasurf/myelin) on the [Seeed reTerminal DM](https://wiki.seeedstudio.com/reterminal-dm/). It boots directly into Cog on KMS/DRM with the bundled scripts configured and a local test page to exercise them on real hardware.
 
