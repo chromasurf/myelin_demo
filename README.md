@@ -1,43 +1,26 @@
-# myelin demo
+# myelin_demo
 
-Test firmware for [myelin](https://github.com/chromasurf/myelin), on the
-[Seeed reTerminal DM](https://wiki.seeedstudio.com/reterminal-dm/).
-
-myelin is a WPE WebKit web process extension that injects JS and CSS into every
-session of the Cog kiosk browser. This firmware is where that gets exercised on
-real hardware: a Nerves image that boots into Cog on KMS/DRM, with the scripts
-switched on and a page to poke at them from.
+`myelin_demo` is a Nerves test firmware for [myelin](https://github.com/chromasurf/myelin) on the [Seeed reTerminal DM](https://wiki.seeedstudio.com/reterminal-dm/). It boots directly into Cog on KMS/DRM with the bundled scripts configured and a local test page to exercise them on real hardware.
 
 ## What it shows
 
 ![The page on the panel: the scripts lane, the event log and the playground](docs/screenshots/harness.png)
 
-- **The bundled scripts in use.** `keyboard`, `screensaver`, `navbar`,
-  `offline-banner` and `tap-to-top` are on; `domain-block` and `statusbar` are
-  off and can be switched from IEx. What is enabled lives in `config/target.exs`.
+- **Bundled scripts.** `keyboard`, `screensaver`, `navbar`, `offline-banner`, and `tap-to-top` are enabled in `config/target.exs`. `domain-block` and `statusbar` start disabled and can be toggled from IEx.
 
   ![The onscreen keyboard up over a field, with what LiveView received below it](docs/screenshots/keyboard.png)
 
   ![The screensaver over the page, with the clock and the logo](docs/screenshots/screensaver.png)
 
-- **A script built with the asset pipeline.** `branding` is TypeScript plus
-  Tailwind v4, compiled by esbuild into `priv/myelin/branding/build/` — the
-  layout myelin's README prescribes for a script that needs a build step.
-- **The trust boundary, from the outside.** `MyelinDemo.ForeignPage` serves a
-  hand-written page on port 4001, deliberately absent from `trusted_origins`. Its
-  `<meta>` tags ask for the keyboard off and the screensaver after one second;
-  neither may happen. It also defines its own `.flex` and `.p-4` to show that the
-  injected CSS is prefixed, and carries unclassed headings to show that Tailwind's
-  preflight is not in there.
-- **A scroll playground** on `/scroll`, for judging touch physics on the panel.
+- **Asset-pipeline script.** `branding` is written in TypeScript and Tailwind v4, compiled with esbuild into `priv/myelin/branding/build/` following the layout documented in `myelin`.
+- **Untrusted origin isolation.** `MyelinDemo.ForeignPage` serves a plain HTML page on port `4001` that is intentionally excluded from `trusted_origins`. Its `<meta>` tags request disabling the keyboard and setting the screensaver timeout to one second, and both are ignored. The page also defines its own `.flex` and `.p-4` rules plus unclassed headings to verify that injected Tailwind styles are prefixed and ship without preflight.
+- **Scroll playground.** `/scroll` provides a test surface for touch scroll physics on the panel.
 
 ## Requirements
 
-- A Seeed reTerminal DM (CM4) — this is the only target the firmware builds for.
+- A Seeed reTerminal DM (CM4), which is the only target this firmware builds for.
 - Elixir 1.20 or later on OTP 29, matching the target system.
-- An SSH public key in `~/.ssh` (`id_rsa.pub`, `id_ecdsa.pub` or
-  `id_ed25519.pub`). `config/target.exs` aborts the build without one, because
-  there would be no way to log into the device afterwards.
+- An SSH public key in `~/.ssh` (`id_rsa.pub`, `id_ecdsa.pub`, or `id_ed25519.pub`). `config/target.exs` aborts the build without one so you cannot flash an unreachable device.
 
 ## Install on the device
 
@@ -45,43 +28,39 @@ switched on and a page to poke at them from.
 export MIX_TARGET=reterminal_dm_cm4
 mix deps.get
 mix firmware
-mix burn                   # or upload over ssh
+mix burn                   # or upload over SSH
 ```
 
-## Looking at it over SSH
+## Inspecting over SSH
 
 ```elixir
-MyelinDemo.status()          # everything the firmware handed to Cog
-MyelinDemo.scripts()         # what is on the search path, and what is switched on
+MyelinDemo.status()          # arguments and environment passed to Cog
+MyelinDemo.scripts()         # scripts on the search path and their state
 MyelinDemo.script("statusbar", true)
-MyelinDemo.events()          # what scripts have pushed
-MyelinDemo.restart_cog()     # re-read manifests and configuration
-RingLogger.next()            # Cog's stdout, including myelin's own logging
+MyelinDemo.events()          # events pushed by scripts
+MyelinDemo.restart_cog()     # reload manifests and configuration
+RingLogger.next()            # Cog stdout, including myelin debug logs
 ```
 
-`G_MESSAGES_DEBUG=myelin` is set from the start, so `RingLogger` carries myelin's
-account of which manifests it found and which scripts it injected. No
-`myelin-DEBUG` lines at all means the `.so` was never loaded — check
-`--web-extensions-dir` rather than the script.
+`G_MESSAGES_DEBUG=myelin` is enabled by default, so `RingLogger` logs which manifests were discovered and which scripts were injected. If no `myelin-DEBUG` lines appear, the `.so` was not loaded – check `--web-extensions-dir` before debugging a script.
 
-The remote inspector is on `http://<device>:9222`. Scripts appear under
-`myelin:///<id>/<file>` in its Sources panel.
+The remote inspector runs on `http://<device>:9222`. Injected scripts appear under `myelin:///<id>/<file>` in its Sources panel.
 
-## A demo rig, not a template
+## Security note
 
-Two things here are deliberate and would be wrong on a deployed device:
+Two shortcuts in this demo firmware are intentional and must not be copied to a production device:
 
-- The Phoenix endpoint listens on `0.0.0.0:4000` with `check_origin: false`, and
-  the foreign page on `0.0.0.0:4001`. Both are reachable from the whole network.
-- `secret_key_base` is committed, so it is public. Anyone can forge a session or
-  LiveView token against a device running this firmware.
+- The Phoenix endpoint listens on `0.0.0.0:4000` with `check_origin: false`, and `ForeignPage` listens on `0.0.0.0:4001`. Both are reachable from the local network.
+- `secret_key_base` is committed to the repository, so anyone can forge a session or LiveView token against a device running this image.
 
-Neither matters for a demo with no accounts and nothing worth reading. Copy the
-script and Cog wiring from here; do not copy the endpoint configuration.
+Reuse the script setup and Cog wiring from this repository, not the endpoint configuration.
+
+---
+
+<img src="assets/images/fr_io_logo_signet_red.svg" alt="Formrausch" height="24" align="top"> `myelin_demo` is part of [Chromasurf](https://www.chromasurf.com), built by [Formrausch](https://formrausch.com) – an independent design and engineering studio in Koblenz, Germany.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+`myelin_demo` is released under the MIT license; see [LICENSE](LICENSE).
 
-`NotoColorEmoji.ttf` ships under SIL OFL 1.1, with the license beside it in
-`rootfs_overlay/usr/share/fonts/emoji/`.
+`NotoColorEmoji.ttf` ships under SIL OFL 1.1 alongside its license in `rootfs_overlay/usr/share/fonts/emoji/`.
